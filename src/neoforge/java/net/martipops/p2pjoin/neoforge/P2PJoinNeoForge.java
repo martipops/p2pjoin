@@ -6,10 +6,10 @@ import java.util.Map;
 import net.martipops.p2pjoin.Config;
 import net.martipops.p2pjoin.P2PJoin;
 import net.martipops.p2pjoin.Platform;
-import net.martipops.p2pjoin.client.OpenToP2P;
+import net.martipops.p2pjoin.client.ClientUi;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.martipops.p2pjoin.server.DevCrashHook;
 import net.martipops.p2pjoin.server.HostTunnel;
-import net.minecraft.client.gui.components.Button;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
@@ -108,9 +108,9 @@ public final class P2PJoinNeoForge {
     /** Client-only classes, kept out of the dedicated server's class loading. */
     private static final class Client {
         static void register() {
+            ClientUi.init();
             NeoForge.EVENT_BUS.addListener((ScreenEvent.Init.Post e) -> {
-                Button b = OpenToP2P.pauseButton(e.getScreen(), e.getListenersList());
-                if (b != null) {
+                for (AbstractWidget b : ClientUi.buttons(e.getScreen(), e.getListenersList())) {
                     e.addListener(b);
                 }
             });

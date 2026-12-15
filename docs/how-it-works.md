@@ -71,16 +71,23 @@ The stream-copy pattern follows [dumbpipe](https://github.com/n0-computer/dumbpi
     relay) can still slow down new joins. Players already admitted aren't affected. A self-hosted relay with
     access control ([building.md](building.md#your-own-relay)) is the next step if that ever happens.
 - **The code is a bearer secret, kept out of logs and process lists.** The mod never logs a code: it goes only to
-  `p2pjoin/join-code.txt`, the host's chat (click to copy) and `/p2pjoin code` output (never the console, which is
+  `p2pjoin/join-code.txt`, the singleplayer host's P2P screen (and clipboard) and `/p2pjoin code` output (never the console, which is
   the log). Free text the mod logs (helper lines, error messages) and Minecraft's client lines that log the server
   address ("Connecting to …", "Can't ping …") are redacted where they're written, to `<first 8 of id>….<token
   hidden>`. There's no global log filter (one deadlocked mod loading on a large pack). Another mod logging a code
   it was handed is not covered. The host banner shows only the server's short id and where the code file is. The client passes the
   code to the helper on stdin. Not covered: Minecraft's handshake carries the typed address to the server
-  (that's the server the code belongs to), and `servers.dat` stores it like any saved server address.
+  (that's the server the code belongs to), and a code you save with Add Server is stored in `servers.dat` like
+  any address (your choice to save it). Nothing else keeps it: the Quick Play log (a launcher's "recently played")
+  leaves code joins out, Direct Connection doesn't remember a code as its last address in options.txt, and a
+  player report names the server by its redacted form. Join by code's own server entry never holds the code.
 - **Blocklists** (Minecraft's AddressCheck) see every name of the server before a helper starts: as typed, the
   canonical code, with `.p2p`, and the endpoint id alone (`<id>` and `<id>.p2p`), which stays the same when the
   token rotates. The remote IPs iroh discovers are not Minecraft addresses; IP blocklists don't apply to them.
+- **Join by code** first applies Minecraft's server blocklist to every name of the server (a blocked server
+  starts no helper), then reaches the host through the tunnel, which checks the code, then lets Minecraft connect
+  over that same connection. So a wrong or old code, or a host that can't be reached, is explained on that screen
+  rather than as a bare "connection lost".
 - **The player's IP doesn't reach Minecraft.** Tunneled players connect from 127.0.0.1, so IP bans and per-IP
   rules can't see them; ban by name/UUID. `prevent-proxy-connections=true` would reject them (the mod warns).
   Each forward is logged (`P2P peer <id> is connecting to Minecraft from 127.0.0.1:<port>`), and the same port

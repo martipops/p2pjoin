@@ -36,8 +36,15 @@ class CommandHelpTest {
     void everyHostCommandSaysWhoRunsItOnAServerAndInSingleplayer() {
         for (CommandHelp.Entry e : CommandHelp.ENTRIES) {
             if (e.who() != CommandHelp.Who.ANYONE) {
-                assertTrue(e.who().text.contains("singleplayer: the world's host"), e.name());
+                assertTrue(e.who().text.contains("world host"), e.name());
             }
+        }
+    }
+
+    @Test
+    void helpIsShortEnoughForChat() {
+        for (String line : CommandHelp.lines()) {
+            assertTrue(line.length() <= 80, "one chat line: " + line);
         }
     }
 

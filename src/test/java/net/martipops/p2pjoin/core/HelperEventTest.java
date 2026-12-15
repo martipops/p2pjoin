@@ -22,6 +22,22 @@ class HelperEventTest {
     }
 
     @Test
+    void parsesTheDialAndStreamEvents() throws Exception {
+        assertEquals(new HelperEvent.Dial(50001, true, ""), HelperEvent.parse("{\"event\":\"dial\",\"port\":50001,\"ok\":true}"));
+        assertEquals(new HelperEvent.Dial(50002, false, "timed out"),
+                HelperEvent.parse("{\"event\":\"dial\",\"port\":50002,\"ok\":false,\"message\":\"timed out\"}"));
+        assertEquals(new HelperEvent.Forward("ab", 40000, "10.0.0.2"),
+                HelperEvent.parse("{\"event\":\"forward\",\"peer\":\"ab\",\"local_port\":40000,\"local_ip\":\"10.0.0.2\"}"));
+        assertEquals(new HelperEvent.ForwardClosed("ab", 40000),
+                HelperEvent.parse("{\"event\":\"forward_closed\",\"peer\":\"ab\",\"local_port\":40000}"));
+        assertThrows(HelperEvent.Invalid.class, () -> HelperEvent.parse(
+                "{\"event\":\"forward\",\"peer\":\"ab\",\"local_port\":40000,\"local_ip\":\"evil.example\"}"),
+                "a literal address, never a name");
+        assertThrows(HelperEvent.Invalid.class, () -> HelperEvent.parse("{\"event\":\"dial\",\"port\":1,\"ok\":false}"),
+                "a failure says why");
+    }
+
+    @Test
     void rejectsBadPorts() {
         for (String port : new String[] {"0", "65536", "-1", "1.5", "\"80\"", "null", "99999999999999999999"}) {
             assertThrows(HelperEvent.Invalid.class, () -> HelperEvent.parse("{\"event\":\"listening\",\"port\":" + port + "}"), port);

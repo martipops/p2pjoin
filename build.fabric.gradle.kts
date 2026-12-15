@@ -18,6 +18,9 @@ val runBase = System.getenv("P2PJOIN_RUN_DIR")?.let { file(it) } ?: rootProject.
 val devPort = System.getenv("P2PJOIN_PORT")
 // The code to join: -PjoinCode, or P2PJOIN_JOIN_CODE (scripts/join-test.sh, so it isn't on a command line).
 val joinCode = findProperty("joinCode")?.toString() ?: System.getenv("P2PJOIN_JOIN_CODE")
+// P2PJOIN_JOIN_VIA=screen: the client joins through its Join by code screen instead (it reads P2PJOIN_JOIN_CODE
+// itself, dev only), so the code isn't on the command line and the screen's own path is tested.
+val quickJoinCode = joinCode.takeIf { System.getenv("P2PJOIN_JOIN_VIA") != "screen" }
 // P2PJOIN_HEADLESS=1 (scripts/join-test.sh): the client draws only into the Xvfb in DISPLAY, never the desktop's
 // Wayland session; P2PJOIN_RUN_XMX caps each run's heap.
 val headless = System.getenv("P2PJOIN_HEADLESS") == "1"
@@ -43,7 +46,7 @@ loom {
             property("p2pjoin.dev.offlineWorld", "true")
             property("p2pjoin.dev.crashHook", "true")
             property("p2pjoin.nativesDir", stagedNatives)
-            joinCode?.let { programArgs("--quickPlayMultiplayer", it) }
+            quickJoinCode?.let { programArgs("--quickPlayMultiplayer", it) }
             findProperty("quickWorld")?.let { programArgs("--quickPlaySingleplayer", it.toString()) }
         }
         register("client2") {
@@ -51,7 +54,7 @@ loom {
             runDir = runBase.resolve("client2").relativeTo(projectDir).path
             property("p2pjoin.nativesDir", stagedNatives)
             programArgs("--username", "Dev2")
-            joinCode?.let { programArgs("--quickPlayMultiplayer", it) }
+            quickJoinCode?.let { programArgs("--quickPlayMultiplayer", it) }
         }
         named("server") {
             runDir = runBase.resolve("server").relativeTo(projectDir).path

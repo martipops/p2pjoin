@@ -15,6 +15,7 @@ BASE_PORT=25611
 # Dev runs include Gradle's configuration and a first world; llvmpipe in Xvfb is slow.
 CODE_SECONDS=600
 JOIN_SECONDS=600
+JOIN_VIA="${JOIN_VIA:-screen}"
 SCOPE_MEMORY=4G
 RUN_XMX=2G
 # A server and a client need about 5 GB; below this the next node is not started.
@@ -30,7 +31,8 @@ GRADLE=(nice -n 19 ionice -c3 ./gradlew --no-daemon --console=plain "-Dorg.gradl
 CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} "${GRADLE[@]}" -q :cargoBuildHelper
 DIGEST=$(source_digest)
 
-stop_scope() { systemctl --user stop "$1.scope" 2>/dev/null || true; }
+# Stop one of our own scopes, and drop the "failed" record a killed scope leaves behind.
+stop_scope() { systemctl --user stop "$1.scope" 2>/dev/null || true; systemctl --user reset-failed "$1.scope" 2>/dev/null || true; }
 
 wait_for() { # <seconds> <what> <test command...>
   local deadline=$(( $(date +%s) + $1 )) what=$2; shift 2
@@ -115,7 +117,9 @@ OPTS
       result=FAIL
     else
     CODE=$(tr -d '[:space:]' < "$CODE_FILE")
-    env -u WAYLAND_DISPLAY "${common_env[@]}" P2PJOIN_HEADLESS=1 P2PJOIN_JOIN_CODE="$CODE" \
+    # JOIN_VIA=screen (the default): the client joins through its Join by code screen, as a player would;
+    # JOIN_VIA=quickplay: straight from the command line (--quickPlayMultiplayer).
+    env -u WAYLAND_DISPLAY "${common_env[@]}" P2PJOIN_HEADLESS=1 P2PJOIN_JOIN_CODE="$CODE" P2PJOIN_JOIN_VIA="$JOIN_VIA" \
       systemd-run --user --scope -q --unit="$CLIENT_UNIT" -p MemoryMax="$SCOPE_MEMORY" \
       xvfb-run -a -s "-screen 0 1280x720x24" \
       "${GRADLE[@]}" ":$NODE:runClient" "-Pp2pjoin.nativesRoot=$T/natives" \
@@ -123,6 +127,10 @@ OPTS
     joined() { grep -q "joined the game" "$T/run/server/logs/latest.log" 2>/dev/null; }
     if wait_for "$JOIN_SECONDS" "the client to join" joined; then
       result=PASS
+      if [ "$JOIN_VIA" = screen ] && ! grep -q "Join by code (.*): reached the host" "$T/run/client/logs/latest.log"; then
+        echo "  joined, but not through the Join by code screen"
+        result=FAIL
+      fi
       grep -h "joined the game" "$T/run/server/logs/latest.log" | head -1 | sed 's/^/  server: /'
     fi
     # The code (its token) must not be in any log; it is only in the code file. Dev runs print their program

@@ -58,7 +58,7 @@ class SingleplayerWiringTest {
                 "(ServerStoppingEvent e) -> HostTunnel.onStopping(e.getServer())",
                 "(ServerStoppedEvent e) -> HostTunnel.onStopped(e.getServer())",
                 "(RegisterCommandsEvent e) -> HostTunnel.registerCommands(e.getDispatcher())",
-                "OpenToP2P.pauseButton(e.getScreen(), e.getListenersList())", "Platform.bind(", "Config.bind("}) {
+                "ClientUi.buttons(e.getScreen(), e.getListenersList())", "ClientUi.init()", "Platform.bind(", "Config.bind("}) {
             assertTrue(neo.contains(s), "NeoForge: " + s);
         }
         String fabric = Files.readString(FABRIC);
@@ -67,7 +67,11 @@ class SingleplayerWiringTest {
                 "HostTunnel.registerCommands(dispatcher)", "Platform.bind(", "Config.bind("}) {
             assertTrue(fabric.contains(s), "Fabric: " + s);
         }
-        assertTrue(Files.readString(FABRIC_CLIENT).contains("OpenToP2P.pauseButton(screen, widgets)"));
+        String fabricClient = Files.readString(FABRIC_CLIENT);
+        assertTrue(fabricClient.contains("ClientUi.buttons(screen, List.copyOf(widgets))"));
+        assertTrue(fabricClient.contains("ClientUi.init()"));
+        String ui = Files.readString(Path.of("src/main/java/net/martipops/p2pjoin/client/ClientUi.java"));
+        assertTrue(ui.contains("OpenToP2P.pauseButton(screen, widgets)") && ui.contains("JoinByCodeScreen.multiplayerButton(screen)"));
     }
 
     /**

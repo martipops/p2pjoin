@@ -25,8 +25,12 @@ public final class CodeResolver {
     public sealed interface Result {
         /** Not a join code: let Minecraft resolve it normally. */
         record NotACode() implements Result {}
-        /** A code, but denied or unreachable: resolution fails ("unknown host"). */
-        record Denied(String why) implements Result {}
+        /** A code, but denied or unreachable: resolution fails ("unknown host"). {@code byPolicy}: an address check said no. */
+        record Denied(String why, boolean byPolicy) implements Result {
+            public Denied(String why) {
+                this(why, false);
+            }
+        }
         record Resolved(InetSocketAddress address) implements Result {}
     }
 
@@ -40,7 +44,7 @@ public final class CodeResolver {
         }
         for (String name : JoinCode.policyNames(host, code)) {
             if (!inputAllowed.test(name)) {
-                return new Result.Denied("blocked by an address check");
+                return new Result.Denied("blocked by an address check", true);
             }
         }
         InetSocketAddress local;
@@ -50,7 +54,7 @@ public final class CodeResolver {
             return new Result.Denied(e.getMessage());
         }
         if (!resolvedAllowed.test(local)) {
-            return new Result.Denied("the tunnel address is blocked by an address check");
+            return new Result.Denied("the tunnel address is blocked by an address check", true);
         }
         return new Result.Resolved(local);
     }

@@ -19,6 +19,7 @@ import net.martipops.p2pjoin.core.CodeReply;
 import net.martipops.p2pjoin.core.CommandHelp;
 import net.martipops.p2pjoin.core.Helper;
 import net.martipops.p2pjoin.core.HelperEvent;
+import net.martipops.p2pjoin.core.HostPeers;
 import net.martipops.p2pjoin.core.HostPolicy;
 import net.martipops.p2pjoin.core.JoinCode;
 import net.martipops.p2pjoin.core.NativeStore;
@@ -93,11 +94,81 @@ public final class HostTunnel {
     private static final boolean DEV_OFFLINE_WORLD = Boolean.getBoolean("p2pjoin.dev.offlineWorld");
     private static volatile State state = State.STOPPED;
     private static volatile String code;
+    private static volatile int codeRevision;
+    /** The dedicated server's p2pjoin/ folder while its helper runs (null for a world). */
+    private static Path codeDir;
     private static volatile String detail = "";
     /** Bumped for each helper started; callbacks from an older helper (e.g. after rotate) are ignored. */
     private static int generation;
 
     private HostTunnel() {}
+
+    /** How the singleplayer host hears news: the client shows a toast. Called off the render thread. */
+    public interface Notifier {
+        void notify(String title, String body);
+    }
+
+    private static volatile Notifier notifier;
+    /** Who came in by code, for the host's P2P screen and the console line. */
+    private static final HostPeers PEERS = new HostPeers();
+
+    /** The client registers its toasts here; without one (a dedicated server) the host gets chat. */
+    public static void setNotifier(Notifier n) {
+        notifier = n;
+    }
+
+    /** Players who came in by code, in arrival order. */
+    public static List<HostPeers.Peer> players() {
+        return PEERS.players();
+    }
+
+    private static String stateText() {
+        return switch (state) {
+            case READY -> "ready";
+            case STARTING -> "starting";
+            case STOPPED -> "off";
+            case FAILED -> "failed";
+        };
+    }
+
+    /** The one-line status: the console's, /p2pjoin status's, and the P2P screen's. */
+    public static String statusLine() {
+        String line = HostPeers.consoleLine(stateText(), PEERS.players());
+        return state == State.READY || detail.isBlank() ? line : line + " (" + detail + ")";
+    }
+
+    /**
+     * A player logged in (from a mixin on PlayerList.placeNewPlayer). If they came through this tunnel,
+     * the host hears who, and how; a dedicated server's console gets the status line.
+     */
+    public static void playerJoined(MinecraftServer s, java.net.SocketAddress from, String name) {
+        // Matched on the exact endpoint the helper connected from (loopback, or the server-ip it targets).
+        if (s != server || !(from instanceof java.net.InetSocketAddress a) || a.isUnresolved() || a.getAddress() == null
+                || !PEERS.playerJoined(HostPeers.endpoint(a.getAddress().getHostAddress(), a.getPort()), name)) {
+            return;
+        }
+        String how = PEERS.players().stream().filter(p -> name.equals(p.player())).findFirst()
+                .map(HostPeers.Peer::pathText).orElse("");
+        if (world) {
+            notifyHost(name + " joined by code", how);
+        } else {
+            P2PJoin.LOG.info("{}", statusLine());
+        }
+    }
+
+    /** A player left (PlayerList.remove). */
+    public static void playerLeft(MinecraftServer s, String name) {
+        if (s == server && PEERS.playerLeft(name)) {
+            playersChanged();
+        }
+    }
+
+    /** Someone stopped playing by code: a dedicated server's console gets the new count, once. */
+    private static void playersChanged() {
+        if (!world) {
+            P2PJoin.LOG.info("{}", statusLine());
+        }
+    }
 
     /** The server has started (dedicated or integrated). */
     public static void onStarted(MinecraftServer s) {
@@ -127,6 +198,20 @@ public final class HostTunnel {
         return world && server == s && helper != null;
     }
 
+    /**
+     * The host's Close to P2P button: like /p2pjoin stop. The helper's exit is waited for off the render
+     * thread; the old code stops working at once.
+     */
+    public static void closeWorld(MinecraftServer s) {
+        if (s == null || !isOpenWorld(s)) {
+            return;
+        }
+        Thread.ofVirtual().name("p2pjoin-close").start(() -> {
+            stop();
+            notifyHost("Closed to P2P", "The old code no longer works.");
+        });
+    }
+
     public static State state() {
         return state;
     }
@@ -138,6 +223,11 @@ public final class HostTunnel {
     /** The current code while READY, else null. Only for the host's own clipboard. */
     public static String code() {
         return code;
+    }
+
+    /** Bumped whenever the code is set or withdrawn, so a screen showing one can tell it changed. */
+    public static int codeRevision() {
+        return codeRevision;
     }
 
     private static synchronized void start() {
@@ -172,7 +262,7 @@ public final class HostTunnel {
                     : "P2P: fix server.properties, or set host.allowOpenServer=true in config/" + Platform.get().configFile()
                             + " for a test server");
             setState(State.FAILED, "login settings would let anyone with the code in");
-            tellHost("P2P: not opened: " + String.join("; ", verdict.blockers()));
+            notifyHost("Not opened to P2P", String.join("; ", verdict.blockers()));
             return;
         }
         String target;
@@ -200,11 +290,12 @@ public final class HostTunnel {
             args.add("--relay");
             args.add(relay);
         }
+        PEERS.clear();
         setState(State.STARTING, target);
         try {
             int gen = ++generation;
-            Path codeDir = dir;
-            helper = Helper.start(STORE, "host", args, new Listener(codeDir, gen));
+            codeDir = dir;
+            helper = Helper.start(STORE, "host", args, new Listener(dir, gen));
             P2PJoin.LOG.info("P2P tunnel starting for {}", LogSafe.text(target));
             TIMER.schedule(() -> readyDeadline(codeDir, gen), READY_DEADLINE_SECONDS, TimeUnit.SECONDS);
         } catch (IOException e) {
@@ -215,7 +306,7 @@ public final class HostTunnel {
     private static void failStart(String why) {
         P2PJoin.LOG.error("P2P tunnel not started: {}", LogSafe.text(why));
         setState(State.FAILED, why);
-        tellHost("P2P: could not open: " + why);
+        notifyHost("Couldn't open to P2P", why);
     }
 
     /**
@@ -236,8 +327,17 @@ public final class HostTunnel {
         });
     }
 
-    private static void tellHost(String message) {
-        tellHost(Component.literal(message));
+    /** Singleplayer news for the host: a toast when the client is listening, else a chat line. */
+    private static void notifyHost(String title, String body) {
+        Notifier n = notifier;
+        if (!world) {
+            return;
+        }
+        if (n != null) {
+            n.notify(title, body);
+        } else {
+            tellHost(Component.literal("P2P: " + title + (body.isBlank() ? "" : ": " + body)));
+        }
     }
 
     /** The code as a click-to-copy link that doesn't show it (see {@link CodeReply}). */
@@ -261,7 +361,7 @@ public final class HostTunnel {
             generation++; // its exit callback must not overwrite FAILED
             deleteCodeFile(dir);
             setState(State.FAILED, "the helper was not ready within " + READY_DEADLINE_SECONDS + " s");
-            tellHost("P2P: could not open: the tunnel wasn't ready within " + READY_DEADLINE_SECONDS + " s");
+            notifyHost("Couldn't open to P2P", "It wasn't ready within " + READY_DEADLINE_SECONDS + " s. Try again.");
         }
         P2PJoin.LOG.error("P2P tunnel not ready within {} s; stopping it", READY_DEADLINE_SECONDS);
         if (h != null) {
@@ -272,12 +372,47 @@ public final class HostTunnel {
     private record Listener(Path dir, int gen) implements Helper.Listener {
         @Override
         public void onEvent(HelperEvent e) {
+            if (e instanceof HelperEvent.Ready r) {
+                onReady(dir, gen, r);
+                return;
+            }
+            // Peer news from a helper that was stopped or replaced must not touch the current list:
+            // checked and applied under the same lock stop() takes to bump the generation and clear it.
+            synchronized (HostTunnel.class) {
+                if (gen != generation) {
+                    return;
+                }
+                peerEvent(e);
+            }
+        }
+
+        private void peerEvent(HelperEvent e) {
             switch (e) {
-                case HelperEvent.Ready r -> onReady(dir, gen, r);
-                case HelperEvent.PeerConnected p -> P2PJoin.LOG.info("P2P peer {} admitted", p.peer());
-                case HelperEvent.PeerDisconnected p -> P2PJoin.LOG.info("P2P peer {} disconnected ({})", p.peer(), LogSafe.text(p.reason()));
-                case HelperEvent.Forward f -> P2PJoin.LOG.info("P2P peer {} is connecting to Minecraft from 127.0.0.1:{}", f.peer(), f.localPort());
-                case HelperEvent.PathChange p -> P2PJoin.LOG.info("P2P peer {} is now {} (rtt {} ms)", p.peer(), p.path(), p.rttMs() == null ? "?" : p.rttMs());
+                case HelperEvent.PeerConnected p -> {
+                    PEERS.connected(p.peer());
+                    P2PJoin.LOG.debug("P2P peer {} admitted", p.peer());
+                }
+                case HelperEvent.PeerDisconnected p -> {
+                    if (PEERS.disconnected(p.peer())) {
+                        playersChanged();
+                    }
+                    P2PJoin.LOG.debug("P2P peer {} disconnected ({})", p.peer(), LogSafe.text(p.reason()));
+                }
+                case HelperEvent.ForwardClosed f -> {
+                    if (PEERS.forwardClosed(f.peer(), f.localPort())) {
+                        playersChanged();
+                    }
+                }
+                case HelperEvent.Forward f -> {
+                    PEERS.forward(f.peer(), HostPeers.endpoint(f.localIp(), f.localPort()));
+                    P2PJoin.LOG.debug("P2P peer {} is connecting to Minecraft from {}:{}", f.peer(), f.localIp(), f.localPort());
+                }
+                case HelperEvent.PathChange p -> {
+                    P2PJoin.LOG.debug("P2P peer {} is now {} (rtt {} ms)", p.peer(), p.path(), p.rttMs() == null ? "?" : p.rttMs());
+                    if (PEERS.path(p.peer(), p.path(), p.rttMs()) && !world) {
+                        P2PJoin.LOG.info("{}", statusLine());
+                    }
+                }
                 case HelperEvent.Error err -> P2PJoin.LOG.error("P2P tunnel error: {}", LogSafe.text(err.message()));
                 default -> { }
             }
@@ -289,14 +424,13 @@ public final class HostTunnel {
                 if (gen != generation) {
                     return; // an older helper; a newer one owns the state now
                 }
-                code = null;
-                deleteCodeFile(dir);
+                withdrawCode(dir);
                 if (requested) {
                     setState(State.STOPPED, "");
                 } else {
                     P2PJoin.LOG.error("P2P tunnel stopped unexpectedly (exit {}); players can't join by code until restart", exitCode);
                     setState(State.FAILED, "helper exited with code " + exitCode);
-                    tellHost("P2P: the tunnel stopped unexpectedly; friends can't join by code. Open to P2P again from the pause menu.");
+                    notifyHost("P2P stopped unexpectedly", "Friends can't join by code. Open to P2P again from the pause menu.");
                     helper = null;
                 }
             }
@@ -316,6 +450,7 @@ public final class HostTunnel {
                 }
             }
             code = r.code();
+            codeRevision++;
             setState(State.READY, r.target());
         }
         if (dir == null) {
@@ -323,9 +458,10 @@ public final class HostTunnel {
             return;
         }
         P2PJoin.LOG.info("================ P2P JOIN CODE ================");
-        P2PJoin.LOG.info("  Ready (server {}). The code isn't logged: read {}", JoinCode.shortId(r.code()), dir.resolve(CODE_FILE));
-        P2PJoin.LOG.info("  or run /p2pjoin code in game (click to copy) or over RCON.");
-        P2PJoin.LOG.info("  Give it only to people you want on the server; they paste it as the server address.");
+        P2PJoin.LOG.info("  P2P is ready (server {}). Get the join code (it is never logged):", JoinCode.shortId(r.code()));
+        P2PJoin.LOG.info("    the file {}", dir.resolve(CODE_FILE));
+        P2PJoin.LOG.info("    or /p2pjoin code: in game (click to copy) or over RCON");
+        P2PJoin.LOG.info("  Give it only to people you want on the server: Multiplayer > Join by code.");
         P2PJoin.LOG.info("  /p2pjoin rotate makes a new code and locks out the old one.");
         if (!r.online()) {
             P2PJoin.LOG.warn("  No relay reached yet: players who can't connect directly may fail.");
@@ -336,19 +472,18 @@ public final class HostTunnel {
         P2PJoin.LOG.info("===============================================");
     }
 
-    /** Singleplayer: the code goes to the host's chat as a click-to-copy link, never to the log. */
+    /**
+     * Singleplayer: the code is on the host's P2P screen (pause menu), never in chat or the log. With no
+     * client listening for news (shouldn't happen in a singleplayer world), a click-to-copy chat link.
+     */
     private static void onWorldReady(HelperEvent.Ready r) {
-        P2PJoin.LOG.info("P2P: world open to P2P (server {}); the code is in the host's chat, not the log", JoinCode.shortId(r.code()));
-        MutableComponent msg = Component.literal("P2P: your world is open. ")
-                .append(copyLink(r.code()))
-                .append(Component.literal(" and send it only to friends you want in: they paste it as the server address. "
-                        + "It changes each time you open the world. /p2pjoin stop closes it."));
-        tellHost(msg);
+        P2PJoin.LOG.info("P2P: world open to P2P (server {}); the code is on the host's P2P screen, not in the log", JoinCode.shortId(r.code()));
+        notifyHost("Your world is open to P2P", "Pause menu > P2P… shows the code to send friends.");
         if (!r.online()) {
-            tellHost("P2P: no relay reached yet; friends who can't connect directly may fail.");
+            notifyHost("No relay reached yet", "Friends who can't connect directly may fail.");
         }
         if (!r.targetReachable()) {
-            tellHost("P2P: the tunnel can't reach your world on " + r.target() + "; friends will not get through.");
+            notifyHost("P2P can't reach your world", "Friends will not get through. Open to P2P again.");
         }
     }
 
@@ -368,16 +503,34 @@ public final class HostTunnel {
         detail = why;
     }
 
+    /**
+     * Detach the helper and stop it. The code is withdrawn at once (screen, clipboard button, code file),
+     * not when the helper's exit arrives: a reopen in between starts a new generation, which would make
+     * the old exit callback ignored and leave the old code showing.
+     */
     private static void stop() {
         Helper h;
         synchronized (HostTunnel.class) {
             h = helper;
             helper = null;
+            if (h != null) {
+                generation++; // the old helper's callbacks no longer touch the state
+                withdrawCode(codeDir);
+                setState(State.STOPPED, "");
+            }
         }
         if (h != null) {
             P2PJoin.LOG.info("Stopping the P2P tunnel");
-            h.close(); // waits for the exit; onExit sets STOPPED
+            h.close(); // waits for the exit
         }
+    }
+
+    /** Guarded by the class: no code any more, nobody counted, and the dedicated code file gone. */
+    private static void withdrawCode(Path dir) {
+        code = null;
+        codeRevision++;
+        PEERS.clear();
+        deleteCodeFile(dir);
     }
 
     /** A normal stop (Save and Quit, quitting the game, /stop). */
@@ -418,8 +571,8 @@ public final class HostTunnel {
             }
         }
         P2PJoin.LOG.info("P2P: the world stopped listening; closing its tunnel");
-        tellHost("P2P: closed, because the world's multiplayer setting changed. The old code no longer works; "
-                + "Open to P2P again for a new one.");
+        notifyHost("Closed to P2P", "The multiplayer setting changed. "
+                + "Open to P2P again for a new code.");
         serverGone(s);
     }
 
@@ -464,7 +617,7 @@ public final class HostTunnel {
         }
         start();
         return world
-                ? "P2P: old code revoked; the new one appears here once ready."
+                ? "P2P: old code revoked; the new one is on your P2P screen (pause menu) once ready."
                 : "P2P: old code revoked; the new one is shown by /p2pjoin code once ready.";
     }
 
@@ -508,6 +661,11 @@ public final class HostTunnel {
                                 src.sendSuccess(() -> Component.literal(msg), false);
                                 return 0;
                             }
+                            if (world) {
+                                // Singleplayer: the code stays out of chat, even as a click payload.
+                                src.sendSuccess(() -> Component.literal("P2P: your code is on the P2P screen: pause menu > P2P…"), false);
+                                return 1;
+                            }
                             CodeReply.Channel ch = src.isPlayer() ? CodeReply.Channel.PLAYER
                                     : ((net.martipops.p2pjoin.mixin.CommandSourceStackAccessor) src).p2pjoin$source() instanceof RconConsoleSource
                                     ? CodeReply.Channel.RCON
@@ -518,7 +676,8 @@ public final class HostTunnel {
                             return 1;
                         }))
                 .then(sub(CommandHelp.STATUS, host(GAMEMASTERS), ctx -> {
-                            String msg = "P2P tunnel: " + state + (detail.isBlank() ? "" : " (" + detail + ")");
+                            String msg = HostPeers.statusText(stateText(), PEERS.players())
+                                    + (state == State.READY || detail.isBlank() ? "" : " (" + detail + ")");
                             ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
                             return state == State.READY ? 1 : 0;
                         }))

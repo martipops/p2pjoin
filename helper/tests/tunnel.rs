@@ -194,11 +194,17 @@ fn echo_through_the_tunnel_and_ready_fields() {
     assert_eq!(ready["target_reachable"], true);
     assert_eq!(ready["target"], target.to_string());
     assert_eq!(server.code.len(), 77);
-    let (_client, port) = start_client(&server.code, server.udp, &[]);
+    let (mut client, port) = start_client(&server.code, server.udp, &[]);
     assert_eq!(echo_once(port, b"ping-pong").unwrap(), b"ping-pong");
     server.helper.wait_for("peer_connected", WAIT);
     let fwd = server.helper.wait_for("forward", WAIT);
     assert!(fwd["local_port"].as_u64().unwrap() > 0, "forward reports the local port Minecraft sees");
+    assert_eq!(fwd["local_ip"], "127.0.0.1", "and the address it comes from");
+    let closed = server.helper.wait_for("forward_closed", WAIT);
+    assert_eq!(closed["local_port"], fwd["local_port"], "the stream's end is reported for the same port");
+    let dial = client.wait_for("dial", WAIT);
+    assert_eq!(dial["ok"], true, "{dial}");
+    assert!(dial["port"].as_u64().unwrap() > 0, "keyed by the local socket's port");
 }
 
 #[test]
@@ -220,6 +226,19 @@ fn wrong_token_is_denied_and_nothing_is_forwarded() {
     assert!(closed_without_data(port));
     let err = client.wait_for("error", WAIT);
     assert!(err["message"].as_str().unwrap().contains("refused"), "{err}");
+    let dial = client.wait_for("dial", WAIT);
+    assert_eq!(dial["ok"], false, "{dial}");
+    assert!(dial["message"].as_str().unwrap().contains("refused"), "{dial}");
+    // A second socket during the backoff fails fast, and still gets its own outcome.
+    assert!(closed_without_data(port));
+    let deadline = Instant::now() + WAIT;
+    while client.seen.iter().filter(|v| v["event"] == "dial").count() < 2 && Instant::now() < deadline {
+        let _ = client.try_wait_for("never", Duration::from_millis(200));
+    }
+    let dials: Vec<_> = client.seen.iter().filter(|v| v["event"] == "dial").collect();
+    assert_eq!(dials.len(), 2, "{dials:?}");
+    assert_eq!(dials[1]["ok"], false);
+    assert_ne!(dials[0]["port"], dials[1]["port"]);
     thread::sleep(Duration::from_millis(300));
     server.helper.drain();
     assert!(!server.helper.seen.iter().any(|v| v["event"] == "peer_connected" || v["event"] == "forward"));

@@ -75,6 +75,65 @@ public final class JoinCode {
         return text != null && text.length() >= LENGTH && IN_TEXT.matcher(text).find();
     }
 
+    /** Shorter than this, it's a typo or a word, not a cut-off code. */
+    private static final int MIN_PARTIAL = 20;
+
+    /** What the Join by code box holds. */
+    public enum Check { EMPTY, OK, CUT_OFF, NOT_A_CODE }
+
+    /** Only code characters (and an optional dot): a code that lost its start or end while being copied. */
+    private static final Pattern PARTIAL = Pattern.compile("[a-z2-7]{" + MIN_PARTIAL + ",52}(\\.[a-z2-7]{0,24})?");
+
+    /**
+     * The code in pasted text, or null. Forgiving, because codes travel through chat apps: any case, a
+     * ".p2p" end, spaces or line breaks inside it (a chat app wrapping it), or words around it
+     * ("my code: …").
+     */
+    public static String findIn(String text) {
+        if (text == null) {
+            return null;
+        }
+        Matcher whole = IN_TEXT.matcher(text);
+        if (whole.find()) {
+            return parse(whole.group());
+        }
+        // Wrapped: rejoin runs of neighbouring words, so the words around the code stay apart from it.
+        String[] words = text.trim().split("\\s+");
+        for (int i = 0; i < words.length; i++) {
+            StringBuilder joined = new StringBuilder();
+            for (int j = i; j < words.length && joined.length() <= MAX_JOINED; j++) {
+                joined.append(words[j]);
+                Matcher m = IN_TEXT.matcher(joined);
+                if (m.find()) {
+                    return parse(m.group());
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A code with its ".p2p" and some punctuation around it: past this, a run of words can't be one. */
+    private static final int MAX_JOINED = LENGTH + 16;
+
+    /** Whether {@code text} holds a code, and if not, whether it looks like part of one. */
+    public static Check check(String text) {
+        String t = text == null ? "" : squeeze(text).toLowerCase(Locale.ROOT);
+        if (t.isEmpty()) {
+            return Check.EMPTY;
+        }
+        if (findIn(text) != null) {
+            return Check.OK;
+        }
+        if (t.endsWith(SUFFIX)) {
+            t = t.substring(0, t.length() - SUFFIX.length());
+        }
+        return PARTIAL.matcher(t).matches() ? Check.CUT_OFF : Check.NOT_A_CODE;
+    }
+
+    private static String squeeze(String text) {
+        return text.replaceAll("\\s+", "");
+    }
+
     /** First 8 characters of the id, for logs (never the token). */
     public static String shortId(String code) {
         return code.substring(0, 8);

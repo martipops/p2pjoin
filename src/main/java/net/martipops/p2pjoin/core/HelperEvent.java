@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 public sealed interface HelperEvent {
     Pattern PEER = Pattern.compile("[0-9a-f]{1,64}|server");
     Pattern PATH = Pattern.compile("direct|relay|unknown");
+    /** An IPv4 or IPv6 literal, as Rust prints one. */
+    Pattern IP = Pattern.compile("[0-9a-fA-F:.]{2,45}");
     int MAX_MESSAGE = 500;
 
     record Ready(String code, boolean online, String target, boolean targetReachable) implements HelperEvent {}
@@ -22,7 +24,12 @@ public sealed interface HelperEvent {
     record PathChange(String peer, String path, Long rttMs) implements HelperEvent {}
     record PeerConnected(String peer) implements HelperEvent {}
     record PeerDisconnected(String peer, String reason) implements HelperEvent {}
-    record Forward(String peer, int localPort) implements HelperEvent {}
+    /** {@code localIp}: the address Minecraft sees the player come from (a literal IP), with {@code localPort}. */
+    record Forward(String peer, int localPort, String localIp) implements HelperEvent {}
+    /** A forwarded stream ended: the player behind that port, if any, is gone. */
+    record ForwardClosed(String peer, int localPort) implements HelperEvent {}
+    /** Client side: what happened to the local socket from {@code port}: reached the host, or why not. */
+    record Dial(int port, boolean ok, String message) implements HelperEvent {}
     record Streams(int active) implements HelperEvent {}
     record Error(boolean fatal, String message) implements HelperEvent {}
     record Stopping() implements HelperEvent {}
@@ -58,7 +65,12 @@ public sealed interface HelperEvent {
             case "path" -> new PathChange(matching(o, "peer", PEER), matching(o, "path", PATH), optLong(o, "rtt_ms"));
             case "peer_connected" -> new PeerConnected(matching(o, "peer", PEER));
             case "peer_disconnected" -> new PeerDisconnected(matching(o, "peer", PEER), clip(str(o, "reason")));
-            case "forward" -> new Forward(matching(o, "peer", PEER), port(o, "local_port"));
+            case "forward" -> new Forward(matching(o, "peer", PEER), port(o, "local_port"), matching(o, "local_ip", IP));
+            case "forward_closed" -> new ForwardClosed(matching(o, "peer", PEER), port(o, "local_port"));
+            case "dial" -> {
+                boolean ok = bool(o, "ok");
+                yield new Dial(port(o, "port"), ok, ok ? "" : clip(str(o, "message")));
+            }
             case "streams" -> {
                 long n = integer(o, "active");
                 if (n < 0 || n > 100_000) {

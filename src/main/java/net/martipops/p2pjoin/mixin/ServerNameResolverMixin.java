@@ -3,6 +3,7 @@ package net.martipops.p2pjoin.mixin;
 import net.martipops.p2pjoin.core.LogSafe;
 import java.util.Optional;
 import net.martipops.p2pjoin.P2PJoin;
+import net.martipops.p2pjoin.client.AddressPolicy;
 import net.martipops.p2pjoin.client.JoinTunnels;
 import net.martipops.p2pjoin.core.CodeResolver;
 import net.minecraft.client.multiplayer.resolver.AddressCheck;
@@ -29,13 +30,9 @@ public class ServerNameResolverMixin {
     @Inject(method = "resolveAddress", at = @At("HEAD"), cancellable = true)
     private void p2pjoin$resolveCode(ServerAddress address, CallbackInfoReturnable<Optional<ResolvedServerAddress>> cir) {
         CodeResolver.Result r = CodeResolver.resolve(address.getHost(),
-                //? if >=26.4 {
-                /*name -> this.addressCheck.isAllowed(address.withHostAndPort(name, address.getPort())),
-                *///?} else {
-                name -> this.addressCheck.isAllowed(new ServerAddress(name, address.getPort())),
-                //?}
+                AddressPolicy.names(this.addressCheck, address),
                 JoinTunnels::addressFor,
-                local -> this.addressCheck.isAllowed(ResolvedServerAddress.from(local)));
+                AddressPolicy.local(this.addressCheck));
         switch (r) {
             case CodeResolver.Result.NotACode n -> { }
             case CodeResolver.Result.Denied d -> {

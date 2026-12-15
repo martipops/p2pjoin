@@ -19,10 +19,10 @@ public final class CommandHelp {
     /** Who may run a subcommand, matching the permission level HostTunnel requires for it. */
     public enum Who {
         ANYONE("anyone"),
-        OP2("server: ops level 2+ and the console; singleplayer: the world's host"),
-        OP3("server: ops level 3+ and the console; singleplayer: the world's host"),
-        OP4("server: ops level 4 and the console; singleplayer: the world's host"),
-        WORLD_HOST("singleplayer: the world's host; a server's tunnel stops with the server");
+        OP2("op 2+ or world host"),
+        OP3("op 3+ or world host"),
+        OP4("op 4 or world host"),
+        WORLD_HOST("world host");
 
         final String text;
 
@@ -33,20 +33,20 @@ public final class CommandHelp {
 
     public record Entry(String name, String what, Who who) {}
 
+    /** Short on purpose: it's read in chat. The README has the long version. */
     public static final List<Entry> ENTRIES = List.of(
-            new Entry(HELP, "this list (same as a bare /" + ROOT + ")", Who.ANYONE),
-            new Entry(STATUS, "is the P2P tunnel READY, starting or FAILED, and why", Who.OP2),
-            new Entry(CODE, "the join code: click-to-copy in game, printed over RCON, the file path on the console",
-                    Who.OP3),
-            new Entry(ROTATE, "make a new code; the old one stops working and players who came in with it are disconnected", Who.OP4),
-            new Entry(STOP, "close the world to P2P; players who came in by code are disconnected", Who.WORLD_HOST));
+            new Entry(HELP, "this list", Who.ANYONE),
+            new Entry(STATUS, "is P2P up, who joined by code", Who.OP2),
+            new Entry(CODE, "the join code (click to copy)", Who.OP3),
+            new Entry(ROTATE, "new code, old one stops working", Who.OP4),
+            new Entry(STOP, "close your world to P2P", Who.WORLD_HOST));
 
     private CommandHelp() {}
 
     /** The usage lines, header first. */
     public static List<String> lines() {
         List<String> out = new ArrayList<>();
-        out.add("P2P Join commands:");
+        out.add("P2P Join (friends use Multiplayer > Join by code):");
         for (Entry e : ENTRIES) {
             out.add("  /" + ROOT + " " + e.name() + " - " + e.what() + " [" + e.who().text + "]");
         }

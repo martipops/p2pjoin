@@ -6,6 +6,21 @@ release.
 
 ## [Unreleased]
 
+### Added
+- A P2P screen for the host (pause menu > Open to P2P, then P2P…): the code shown large with Copy, what to send friends, and who joined by code, direct or relayed, with ping. Close to P2P ends it.
+- Hide code (streaming), remembered between sessions.
+- Multiplayer > Join by code: paste the code (spaces, line breaks and words around it are fine), with a live check; joining failures are explained in plain words with what to do.
+- Toasts for P2P news instead of chat lines, and one-time hints for hosting and joining.
+- Server console: one status line when a player joins or leaves by code; /p2pjoin status names who joined.
+
+### Changed
+- /p2pjoin help is a few short lines.
+- In singleplayer the code is never put in chat; /p2pjoin code points to the P2P screen.
+
+### Security
+- A join code is never written to the Quick Play log, to options.txt (Direct Connection's last address) or into a player report.
+- Join by code applies Minecraft's server blocklist before contacting the host.
+
 ## [0.1.0] - alpha
 
 First public alpha.
@@ -20,7 +35,7 @@ First public alpha.
 - Online mode and the whitelist still decide who plays; the tunnel won't start on an open server.
 - The code is kept out of logs and process lists, and `/p2pjoin rotate` locks out an old one.
 - Rate limits and caps before and after admission, so people without the code can't reach Minecraft.
-- One jar for every platform: helpers for Linux, Windows and macOS, x64 and ARM64, each hash-checked before it runs.
+- Each jar runs on Windows, macOS and Linux, x64 and ARM64: it carries all six helpers, each hash-checked before it runs.
 
 [Unreleased]: https://github.com/martipops/p2pjoin/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/martipops/p2pjoin/releases/tag/v0.1.0

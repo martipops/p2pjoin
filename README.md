@@ -20,8 +20,8 @@
 
 <p>
   <a href="#install">Install</a> ·
-  <a href="#host-a-server">Host a server</a> ·
   <a href="#host-a-singleplayer-world">Host a world</a> ·
+  <a href="#host-a-server">Host a server</a> ·
   <a href="#join">Join</a> ·
   <a href="#how-it-compares">Compare</a> ·
   <a href="#security-and-privacy">Security and privacy</a> ·
@@ -62,34 +62,42 @@ encrypted end to end.
 Players without the mod can still join the server any other way (IP, LAN, a VPN). The mod doesn't change
 gameplay, so the server list doesn't flag a mismatch.
 
+## Host a singleplayer world
+
+1. Open your world, press Esc, and click **Open to P2P** (next to Open to LAN on 26.1.2, next to World Options on
+   26.3 and later).
+2. The **P2P** screen opens. After a few seconds it shows your join code. Press **Copy code** and send it to the
+   friends you want in, privately.
+3. Each friend who joins shows up on the P2P screen (Esc → **P2P…**) with how they're connected: *direct*, or
+   *relayed* (works, but slower). A toast tells you when someone joins.
+
+A world has no whitelist, so **the code is the only gate**: anyone who has it can join while the world is open
+(with their real Minecraft account). You get a new code every time you open the world, and **Close to P2P** or
+closing the world makes the old one stop working. Streaming? **Hide code (streaming)** keeps the code off the
+screen; Copy still works, and the setting is remembered. The code never shows in chat or the log. Guests don't get
+commands; you don't need cheats for the `/p2pjoin` ones. It works on Windows, macOS and Linux.
+
 ## Host a server
 
 1. Your `server.properties` needs `online-mode=true`, `white-list=true` and `enforce-whitelist=true`. The tunnel
    won't start without them, because the code only gets people to the door: **online mode and the whitelist still
    decide who plays**. Whitelist your friends.
-2. Start the server (Linux or macOS; hosting a dedicated server from Windows isn't supported yet). The log says
-   when the tunnel is ready.
+2. Start the server (Linux or macOS; hosting a dedicated server from Windows isn't supported yet). The console
+   says where to find the code; the code itself is never written to the log.
 3. Get the code: `/p2pjoin code` in game (click to copy), over RCON, or from `p2pjoin/join-code.txt` in the
-   server folder. The code is never written to the log.
+   server folder.
 4. Send it to your friends privately (a DM, not a public channel). It stays the same across restarts until you
    run `/p2pjoin rotate`.
 
-## Host a singleplayer world
-
-1. Open your world, press Esc, and click **Open to P2P** (next to Open to LAN on 26.1.2, next to World Options on
-   26.3 and later).
-2. The code appears in chat as a click-to-copy link; the button now reads **Copy P2P code**.
-3. Send it to your friends privately. It works on Windows, macOS and Linux.
-
-A world has no whitelist, so **the code is the only gate**: anyone who has it can join while the world is open
-(with their real Minecraft account). You get a new code every time you open the world, `/p2pjoin rotate` replaces
-it, and `/p2pjoin stop` or closing the world ends it. Guests don't get commands; you don't need cheats for the
-`/p2pjoin` ones.
+When a player joins or leaves by code, the console prints one status line, such as
+`P2P: ready · 2 players by code (1 direct, 1 relayed)`. `/p2pjoin status` prints the same line.
 
 ## Join
 
-Multiplayer → **Add Server** (or Direct Connection) → paste the whole code, dot included, as the **Server
-Address** → Join. The server list shows the MOTD and ping through the same tunnel. The second join is faster.
+Multiplayer → **Join by code** (top right) → paste the code → Join. Extra spaces, line breaks and words around the
+code are fine, and the screen checks it as you paste. If joining fails, it says why and what to do, for example
+"That code doesn't work any more. Ask your friend for a new one." The code also works as a normal server address
+in Add Server or Direct Connection, and the server list shows the MOTD and ping through the same tunnel.
 
 ## How it compares
 
@@ -138,13 +146,14 @@ There are plenty of good ways to play together. Here's where P2P Join fits, goin
 | Command | What it does | Who |
 |---|---|---|
 | `/p2pjoin` or `/p2pjoin help` | Lists the commands | Anyone |
-| `/p2pjoin status` | Is the tunnel READY, starting or FAILED, and why | Server ops (level 2+) · the world's host |
+| `/p2pjoin status` | Is P2P up, and who joined by code (direct or relayed) | Server ops (level 2+) · the world's host |
 | `/p2pjoin code` | The join code: click to copy in game, plain text over RCON | Server ops (level 3+) · the world's host |
 | `/p2pjoin rotate` | A new code; the old one stops working and players who came in with it are disconnected | Server owners (level 4) · the world's host |
 | `/p2pjoin stop` | Closes the world to P2P | The world's host |
 
 The server console counts as an op; on the console `/p2pjoin code` points to the code file instead of printing
-the code, because the console is logged.
+the code, because the console is logged. In singleplayer, `/p2pjoin code` points to the P2P screen: the code is
+never put in chat.
 
 ## Settings
 
@@ -159,6 +168,9 @@ the code, because the console is logged.
 | `relayUrl` | empty | Your own relay instead of n0's public ones; must be the same on the server and every player. Discovery still uses n0 |
 | `host.allowOpenServer` | `false` | Start even without online mode or an enforced whitelist. Testing only |
 
+Client settings (the hide-code toggle and which one-time hints you've seen) are in
+`config/p2pjoin-client.properties`. Nothing secret is stored there.
+
 ## Security and privacy
 
 - **Treat the code like a key.** Anyone with it can reach your server's port; on a server the whitelist still
@@ -170,6 +182,10 @@ the code, because the console is logged.
   end to end). Once a direct path is punched, traffic stops going through it.
 - **What discovery publishes:** the first half of the code (before the dot) is your server's public id; n0's
   discovery service maps it to your relay and addresses so players can find you. The second half is the secret.
+- **Where the code is kept:** the code file on a server, the host's P2P screen and clipboard, and nowhere in the
+  log. A code you save with Add Server is stored in `servers.dat` like any address; Join by code never saves it.
+  Minecraft's Quick Play log, the last Direct Connection address in `options.txt` and player reports never get
+  a code.
 - **Players' IPs** aren't visible to Minecraft: everyone who joins by code appears as 127.0.0.1, so IP bans don't
   apply. Ban by name. The log notes which tunnel peer became which player.
 - **The helper.** The mod runs a small helper program from the jar, copied to your user cache folder (not the
@@ -183,7 +199,7 @@ To report a security problem privately: [SECURITY.md](SECURITY.md).
 **Do my friends need the mod?** Yes, to join by code. Without it they can still join any other way you offer.
 
 **Does it work through CGNAT, a phone hotspot or a strict firewall?** Usually, through the relay, with more
-latency. The log on the host says whether each player is `direct` or on the `relay`.
+latency. The host's P2P screen (or `/p2pjoin status` on a server) says whether each player is direct or relayed.
 
 **Is it slower than a normal connection?** When direct, no: the tunnel adds well under a millisecond. On the relay
 it adds the trip to the relay and back. Numbers are in [docs/how-it-works.md](docs/how-it-works.md#numbers).
@@ -216,7 +232,8 @@ into signing.
 - **People who know your server's public id** (not the code) and control many IPs can slow down new joins up to
   the shared limits. They can't reach Minecraft, and players already in aren't affected.
 - **IP bans don't apply** to players who join by code (see above).
-- **The code is stored where Minecraft keeps addresses:** a player's `servers.dat`.
+- **A code you save with Add Server** is stored in your `servers.dat` like any address. Join by code never saves
+  it.
 - **Singleplayer:** a world stays published on 127.0.0.1 after `/p2pjoin stop`; only programs on your own
   computer can reach it. (On 26.3 and later, turning multiplayer off in World Options unpublishes the world and
   closes the tunnel too.) If you open the world to LAN first, LAN players can join too.

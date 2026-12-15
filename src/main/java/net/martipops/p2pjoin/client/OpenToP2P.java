@@ -21,7 +21,7 @@ import net.minecraft.client.gui.screens.Screen;
  * <p>If the world isn't published yet, it is published on loopback only, without the LAN
  * announcement (see the publish mixin), with commands off for guests: the join code is then the
  * only way in. A world already opened to LAN stays reachable on the LAN as the host chose. Then
- * {@link HostTunnel#openWorld} starts the helper; the code arrives in the host's chat.
+ * {@link HostTunnel#openWorld} starts the helper, and the {@link HostScreen} shows it opening, then the code.
  */
 public final class OpenToP2P {
     private static final int WIDTH = 80;
@@ -87,22 +87,19 @@ public final class OpenToP2P {
         boolean open = HostTunnel.isOpenWorld(server);
         HostTunnel.State state = HostTunnel.state();
         Button button;
-        if (open && state == HostTunnel.State.READY) {
-            button = Button.builder(Component.literal("Copy P2P code"), b -> copyCode(mc))
+        if (open) {
+            String label = state == HostTunnel.State.READY ? "P2P…" : "P2P opening…";
+            button = Button.builder(Component.literal(label), b -> mc.setScreen(new HostScreen(screen)))
                     .bounds(x, y, WIDTH, HEIGHT)
-                    .tooltip(Tooltip.create(Component.literal(
-                            "Copies this world's join code. /p2pjoin stop closes the world to P2P.")))
+                    .tooltip(Tooltip.create(Component.literal("The join code, and who's here.")))
                     .build();
-        } else if (open) {
-            button = Button.builder(Component.literal("P2P opening…"), b -> { }).bounds(x, y, WIDTH, HEIGHT).build();
-            button.active = false;
         } else {
             String tip = "Friends join with a code, from anywhere: no port forwarding. Only people you give the code "
                     + "to can join; it changes each time.";
             if (state == HostTunnel.State.FAILED && !HostTunnel.detail().isBlank()) {
                 tip += "\nLast try failed: " + HostTunnel.detail();
             }
-            button = Button.builder(Component.literal("Open to P2P"), b -> open(mc, server))
+            button = Button.builder(Component.literal("Open to P2P"), b -> open(mc, server, screen))
                     .bounds(x, y, WIDTH, HEIGHT)
                     .tooltip(Tooltip.create(Component.literal(tip)))
                     .build();
@@ -110,9 +107,9 @@ public final class OpenToP2P {
         return button;
     }
 
-    private static void open(Minecraft mc, IntegratedServer server) {
+    private static void open(Minecraft mc, IntegratedServer server, Screen pause) {
         if (HostTunnel.isOpenWorld(server)) {
-            mc.setScreen(null);
+            mc.setScreen(new HostScreen(pause));
             return; // a second click (or a second button from a rebuilt screen) while it opens
         }
         if (!server.isPublished()) {
@@ -129,15 +126,13 @@ public final class OpenToP2P {
                 loopbackPublish = false;
             }
             if (!ok) {
-                mc.setScreen(null);
-                mc.gui.getChat().addClientSystemMessage(Component.literal("P2P: could not open the world on a local port."));
+                Toasts.news("Couldn't open to P2P", "The world couldn't listen on a local port. Try again.");
                 return;
             }
             P2PJoin.LOG.info("P2P: world published on 127.0.0.1:{} (loopback only, no LAN announcement)", port);
         }
         HostTunnel.openWorld(server);
-        mc.setScreen(null);
-        mc.gui.getChat().addClientSystemMessage(Component.literal("P2P: opening… the join code will appear here."));
+        mc.setScreen(new HostScreen(pause)); // shows "opening", then the code, as it happens
         mc.updateTitle();
     }
 
@@ -156,15 +151,4 @@ public final class OpenToP2P {
 
     /** What vanilla falls back to when it can't probe a port. */
     private static final int FALLBACK_PORT = 25564;
-
-    private static void copyCode(Minecraft mc) {
-        String code = HostTunnel.code();
-        mc.setScreen(null);
-        if (code == null) {
-            mc.gui.getChat().addClientSystemMessage(Component.literal("P2P: no code right now."));
-            return;
-        }
-        mc.keyboardHandler.setClipboard(code);
-        mc.gui.getChat().addClientSystemMessage(Component.literal("P2P: join code copied."));
-    }
 }

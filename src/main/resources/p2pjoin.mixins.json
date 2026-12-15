@@ -5,10 +5,15 @@
   "minVersion": "0.8",
   "mixins": [
     "MinecraftServerCrashMixin",
-    "CommandSourceStackAccessor"
+    "CommandSourceStackAccessor",
+    "PlayerListMixin"
   ],
   "client": [
     "ServerNameResolverMixin",
+    "ServerNameResolverAccessor",
+    "QuickPlayLogMixin",
+    "ReportEnvironmentMixin",
+    "DirectJoinServerScreenMixin",
     "IntegratedServerPublishMixin",
     "IntegratedServerCrashMixin",
     "IntegratedServerUnpublishMixin",

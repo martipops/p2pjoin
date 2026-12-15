@@ -18,7 +18,8 @@ doing, and the results are worth an issue, working or not.
 
 ## Player
 - [ ] Put the matching jar in the instance's `mods/` (same Minecraft version as the server, and its pack).
-- [ ] Multiplayer → **Add Server** → Server Address = the whole code, dot included (no port) → Done.
+- [ ] Multiplayer → **Join by code** → paste the whole code → Join. (Also try Add Server with the code as the
+      address: the server list should show it.)
 - [ ] The server list shows the MOTD and a ping in green bars (not "Can't resolve hostname").
 - [ ] **Windows:** no black console window pops up when the list pings or you join.
 - [ ] **macOS:** no "p2pjoin-helper can't be opened / unidentified developer" dialog. If one appears, note which
@@ -57,9 +58,11 @@ doing, and the results are worth an issue, working or not.
 - [ ] Restart: the code is the same (until a rotate).
 
 ## Singleplayer host (once the server test works)
-- [ ] Host (any OS, including Windows): open a singleplayer world → Esc → **Open to P2P**. Chat says "your world is
-      open" with a click-to-copy link. Click it (or Esc → **Copy P2P code**) and DM the code.
-- [ ] Player: Add Server → paste the code → join. Both accounts are real (online mode).
+- [ ] Host (any OS, including Windows): open a singleplayer world → Esc → **Open to P2P**. The P2P screen shows
+      the code after a few seconds; **Copy code** and DM it. **Hide code (streaming)** hides it, Copy still works.
+- [ ] Player: Multiplayer → **Join by code** → paste → Join. Both accounts are real (online mode). The host's P2P
+      screen lists them as direct or relayed, and a toast says they joined.
+- [ ] Player: paste a wrong or old code: the Join by code screen says what's wrong in plain words.
 - [ ] Host: `/p2pjoin status` says READY; `/p2pjoin rotate` gives a new code and the player's old one stops
       working; `/p2pjoin stop` disconnects them.
 - [ ] Host: Save and Quit. The player is disconnected, and no `p2pjoin-helper` process is left on the host.

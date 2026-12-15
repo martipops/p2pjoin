@@ -269,11 +269,15 @@ async fn serve_streams(conn: &Connection, s: &Arc<Shared>, who: &str) -> &'stati
                 Ok(Ok(tcp)) => {
                     // Minecraft sees this local port as the player's address; log it so an admin can
                     // match a login line to a peer.
-                    if let Ok(local) = tcp.local_addr() {
+                    let local = tcp.local_addr().ok();
+                    if let Some(local) = local {
                         info!("{who}: forwarding as {local}");
-                        emit(json!({"event": "forward", "peer": who, "local_port": local.port()}));
+                        emit(json!({"event": "forward", "peer": who, "local_port": local.port(), "local_ip": local.ip().to_string()}));
                     }
                     crate::connect::pipe(tcp, send, recv).await;
+                    if let Some(local) = local {
+                        emit(json!({"event": "forward_closed", "peer": who, "local_port": local.port()}));
+                    }
                 }
                 Ok(Err(e)) => tracing::warn!("{who}: cannot reach {target}: {e}"),
                 Err(_) => tracing::warn!("{who}: timed out reaching {target}"),

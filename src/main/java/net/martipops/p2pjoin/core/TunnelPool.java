@@ -57,8 +57,10 @@ public final class TunnelPool {
         volatile Handle handle;
         volatile int activeStreams;
         volatile long lastUsed;
-        /** Guarded by the pool. */
-        boolean exited;
+        /** Probes waiting for their socket's outcome, by the probe socket's local port. */
+        final Map<Integer, CompletableFuture<String>> probes = new java.util.concurrent.ConcurrentHashMap<>();
+        /** Written under the pool's lock; read without it by probes. */
+        volatile boolean exited;
 
         Tunnel(String code) {
             this.code = code;
@@ -74,7 +76,13 @@ public final class TunnelPool {
                     activeStreams = s.active();
                     lastUsed = clock.getAsLong();
                 }
-                case HelperEvent.Connected up -> LOG.info("P2P connected to {} ({})", who, up.path());
+                case HelperEvent.Connected conn -> LOG.info("P2P connected to {} ({})", who, conn.path());
+                case HelperEvent.Dial d -> {
+                    CompletableFuture<String> waiting = probes.remove(d.port());
+                    if (waiting != null) {
+                        waiting.complete(d.ok() ? "" : d.message());
+                    }
+                }
                 case HelperEvent.PathChange p -> LOG.info("P2P path to {} is now {}", who, p.path());
                 case HelperEvent.Error err -> {
                     LOG.warn("P2P {}: {}", who, LogSafe.text(err.message()));
@@ -89,6 +97,9 @@ public final class TunnelPool {
         @Override
         public void onExit(int exitCode, boolean requested) {
             port.completeExceptionally(new IOException("the P2P helper exited (code " + exitCode + ")"));
+            String gone = "the P2P helper exited (code " + exitCode + ")";
+            probes.values().forEach(f -> f.complete(gone));
+            probes.clear();
             synchronized (TunnelPool.this) {
                 exited = true;
                 tunnels.remove(code, this);
@@ -135,6 +146,53 @@ public final class TunnelPool {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted");
+        }
+    }
+
+    /** How long to wait for the local port to accept the probe's socket. */
+    private static final int PROBE_CONNECT_MS = 2_000;
+
+    /**
+     * Join by code, after {@link #addressFor} and Minecraft's address checks have passed for {@code local}:
+     * have the tunnel reach the host now, so a failure can be explained on the join screen before Minecraft
+     * connects. Opens one local socket from its own port, waits for the helper's outcome for exactly that
+     * socket (reached the host and opened a stream, or why not: fresh dial, reused connection, redial or
+     * backoff alike), and closes it. Minecraft's own connection then reuses the QUIC connection. Empty if
+     * the host was reached and took the code, else the helper's message.
+     */
+    public java.util.Optional<String> probe(String code, InetSocketAddress local, long timeoutMs) {
+        Tunnel t;
+        synchronized (this) {
+            t = tunnels.get(code);
+        }
+        if (t == null || !t.port.isDone() || t.port.isCompletedExceptionally() || t.port.getNow(-1) != local.getPort()) {
+            return java.util.Optional.of("the P2P helper exited");
+        }
+        t.lastUsed = clock.getAsLong();
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.bind(new InetSocketAddress(InetAddress.getByAddress(LOOPBACK_V4), 0));
+            int from = s.getLocalPort();
+            CompletableFuture<String> outcome = new CompletableFuture<>();
+            t.probes.put(from, outcome);
+            try {
+                if (t.exited) {
+                    return java.util.Optional.of("the P2P helper exited");
+                }
+                s.connect(local, PROBE_CONNECT_MS);
+                String r = outcome.get(timeoutMs, TimeUnit.MILLISECONDS);
+                return r.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(r);
+            } finally {
+                t.probes.remove(from);
+            }
+        } catch (TimeoutException e) {
+            return java.util.Optional.of("timed out");
+        } catch (IOException e) {
+            return java.util.Optional.of(String.valueOf(e.getMessage()));
+        } catch (ExecutionException e) {
+            return java.util.Optional.of(String.valueOf(e.getCause().getMessage()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return java.util.Optional.of("interrupted");
         }
     }
 

@@ -109,7 +109,7 @@ pub async fn connect(args: ConnectArgs) -> Result<Endpoint> {
     let log = Arc::new(LogLimiter::new(REFUSAL_LOG_EVERY));
     tokio::spawn(async move {
         loop {
-            let (tcp, _) = match listener.accept().await {
+            let (tcp, from) = match listener.accept().await {
                 Ok(x) => x,
                 Err(e) => {
                     refuse_log!(log, "accept", "accept failed: {e}");
@@ -127,17 +127,22 @@ pub async fn connect(args: ConnectArgs) -> Result<Endpoint> {
             tokio::spawn(async move {
                 let _permit = permit;
                 let _counted = counted;
+                // Each local socket's outcome, keyed by its port, so the mod can tell a probe's own result
+                // apart from any other socket's (reused, redialed or in backoff alike).
+                let port = from.port();
                 // Two tries: the first may hit a connection the server just closed.
                 for attempt in 0..2 {
                     let conn = match dialer.get().await {
                         Ok(c) => c,
                         Err(e) => {
                             warn!("cannot reach the server: {e:#}");
+                            emit(json!({"event": "dial", "port": port, "ok": false, "message": format!("{e:#}")}));
                             return;
                         }
                     };
                     match conn.open_bi().await {
                         Ok((send, recv)) => {
+                            emit(json!({"event": "dial", "port": port, "ok": true}));
                             dialer.stream_opened();
                             pipe(tcp, send, recv).await;
                             dialer.stream_closed();
@@ -149,6 +154,7 @@ pub async fn connect(args: ConnectArgs) -> Result<Endpoint> {
                         }
                     }
                 }
+                emit(json!({"event": "dial", "port": port, "ok": false, "message": "the connection to the server was lost"}));
             });
         }
     });

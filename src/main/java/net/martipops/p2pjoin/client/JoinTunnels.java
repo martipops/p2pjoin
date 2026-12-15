@@ -42,6 +42,17 @@ public final class JoinTunnels {
         return POOL.addressFor(code);
     }
 
+    /** Finding the host and checking the code: discovery plus a hole punch or relay, so allow a while. */
+    private static final long PROBE_TIMEOUT_MS = 20_000;
+
+    /**
+     * Join by code: reach the host now through the tunnel at {@code local} (blocks), after the address
+     * checks. Empty if it took the code, else the helper's reason.
+     */
+    public static java.util.Optional<String> probe(String code, InetSocketAddress local) {
+        return POOL.probe(code, local, PROBE_TIMEOUT_MS);
+    }
+
     private static TunnelPool.Handle start(String code, Helper.Listener listener) throws IOException {
         // "-": the code goes over the helper's stdin, so it never appears in the process list.
         List<String> args = new ArrayList<>(List.of("connect", "-", "--listen", "127.0.0.1:0"));
