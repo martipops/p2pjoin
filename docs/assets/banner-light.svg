@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360">
+  <rect width="1280" height="360" rx="16" fill="#f4f7fb"/>
+  <g stroke="#e3e9f2" stroke-width="1">
+    <path d="M0 40H1280M0 80H1280M0 120H1280M0 160H1280M0 200H1280M0 240H1280M0 280H1280M0 320H1280"/>
+    <path d="M40 0V360M80 0V360M120 0V360M160 0V360M200 0V360M240 0V360M280 0V360M320 0V360M360 0V360M400 0V360"/>
+  </g>
+  <!-- the mark (placeholder, option A): two blocks joined through a gap in a wall, as hole punching joins two computers -->
+  <g>
+    <g transform="translate(120,190) scale(1.05)">
+      <polygon points="0,-60 52,-30 0,0 -52,-30" fill="#2a3a5c"/>
+      <polygon points="-52,-30 0,0 0,60 -52,30" fill="#1d2840"/>
+      <polygon points="52,-30 0,0 0,60 52,30" fill="#243250"/>
+      <polyline points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30 0,-60" fill="none" stroke="#5ad1ff" stroke-width="4" stroke-linejoin="round"/>
+      <polyline points="-52,-30 0,0 52,-30" fill="none" stroke="#5ad1ff" stroke-width="3" stroke-linejoin="round"/><line x1="0" y1="0" x2="0" y2="60" stroke="#5ad1ff" stroke-width="3"/>
+    </g>
+    <rect x="222" y="70" width="26" height="80" fill="#b7c3d6"/><rect x="222" y="210" width="26" height="80" fill="#b7c3d6"/>
+    <g transform="translate(350,190) scale(1.05)">
+      <polygon points="0,-60 52,-30 0,0 -52,-30" fill="#3a5a2e"/>
+      <polygon points="-52,-30 0,0 0,60 -52,30" fill="#26401f"/>
+      <polygon points="52,-30 0,0 0,60 52,30" fill="#2f4d26"/>
+      <polyline points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30 0,-60" fill="none" stroke="#8fe36a" stroke-width="4" stroke-linejoin="round"/>
+      <polyline points="-52,-30 0,0 52,-30" fill="none" stroke="#8fe36a" stroke-width="3" stroke-linejoin="round"/><line x1="0" y1="0" x2="0" y2="60" stroke="#8fe36a" stroke-width="3"/>
+    </g>
+    <line x1="178" y1="180" x2="292" y2="180" stroke="#e0a100" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 22"/>
+  </g>
+  <text x="470" y="200" font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-weight="bold" font-size="118" fill="#16202e">p2p<tspan fill="#1a8fc4">join</tspan></text>
+  <text x="476" y="258" font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-size="24" fill="#4a5d78">NeoForge · Minecraft 26.1.2 · <tspan fill="#c47f00">alpha</tspan></text>
+</svg>

@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "package": "net.martipops.p2pjoin.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": [
+    "MinecraftServerCrashMixin"
+  ],
+  "client": [
+    "ServerNameResolverMixin",
+    "IntegratedServerPublishMixin",
+    "IntegratedServerCrashMixin",
+    "ConnectScreenLogMixin",
+    "ConnectThreadLogMixin",
+    "ServerStatusPingerLogMixin",
+    "ServerEntryLogMixin",
+    "ServerAddressLogMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

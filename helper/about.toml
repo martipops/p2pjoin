@@ -1,0 +1,11 @@
+# Licenses we accept in the helper's dependency tree (all permissive). See scripts/gen-notices.sh.
+accepted = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "CDLA-Permissive-2.0"]
+targets = [
+    "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl",
+    "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc",
+    "x86_64-apple-darwin", "aarch64-apple-darwin",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# The helper itself (publish = false) is this project, not a third party.
+private = { ignore = true }

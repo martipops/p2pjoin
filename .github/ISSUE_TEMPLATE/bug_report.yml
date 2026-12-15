@@ -1,0 +1,49 @@
+name: Bug report
+description: Something doesn't work, crashes, or can't connect.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. P2P Join is in alpha, so real reports from other networks and OSes help a lot.
+        **Never paste a join code** (the long `<id>.<token>` address): anyone with it can reach the server.
+        The mod's own log lines hide the token already; check anything else you paste.
+  - type: input
+    id: version
+    attributes:
+      label: P2P Join version
+      description: From the jar name or the Mods screen, e.g. 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: What you were doing
+      options: [Hosting a dedicated server, Hosting a singleplayer world (Open to P2P), Joining by code]
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Your OS
+      options: [Windows, macOS, Linux, Other]
+    validations:
+      required: true
+  - type: input
+    id: launcher
+    attributes:
+      label: Launcher and pack
+      description: e.g. Prism, CurseForge, FTB App, official launcher; and the modpack if any.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Did it say direct or relay?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: The lines from logs/latest.log that mention p2pjoin or P2P. Check for a full join code before posting.
+      render: text

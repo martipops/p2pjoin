@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- the mark (placeholder, option A): two blocks joined through a gap in a wall -->
+  <rect width="512" height="512" rx="96" fill="#0f1420"/>
+  <g transform="translate(256,256) scale(1.3) translate(-235,-180)">
+    <g transform="translate(120,190) scale(1.05)">
+      <polygon points="0,-60 52,-30 0,0 -52,-30" fill="#2a3a5c"/>
+      <polygon points="-52,-30 0,0 0,60 -52,30" fill="#1d2840"/>
+      <polygon points="52,-30 0,0 0,60 52,30" fill="#243250"/>
+      <polyline points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30 0,-60" fill="none" stroke="#5ad1ff" stroke-width="4" stroke-linejoin="round"/>
+      <polyline points="-52,-30 0,0 52,-30" fill="none" stroke="#5ad1ff" stroke-width="3" stroke-linejoin="round"/><line x1="0" y1="0" x2="0" y2="60" stroke="#5ad1ff" stroke-width="3"/>
+    </g>
+    <rect x="222" y="70" width="26" height="80" fill="#3b4a66"/><rect x="222" y="210" width="26" height="80" fill="#3b4a66"/>
+    <g transform="translate(350,190) scale(1.05)">
+      <polygon points="0,-60 52,-30 0,0 -52,-30" fill="#3a5a2e"/>
+      <polygon points="-52,-30 0,0 0,60 -52,30" fill="#26401f"/>
+      <polygon points="52,-30 0,0 0,60 52,30" fill="#2f4d26"/>
+      <polyline points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30 0,-60" fill="none" stroke="#8fe36a" stroke-width="4" stroke-linejoin="round"/>
+      <polyline points="-52,-30 0,0 52,-30" fill="none" stroke="#8fe36a" stroke-width="3" stroke-linejoin="round"/><line x1="0" y1="0" x2="0" y2="60" stroke="#8fe36a" stroke-width="3"/>
+    </g>
+    <line x1="178" y1="180" x2="292" y2="180" stroke="#ffd166" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 22"/>
+  </g>
+</svg>
