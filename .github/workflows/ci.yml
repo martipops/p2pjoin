@@ -2,8 +2,9 @@ name: CI
 
 # Every pull request and every push to main (and the release workflow, through workflow_call): all six helpers built
 # with scripts/build-helpers.sh (Linux and Windows cross-built on Linux, macOS on a Mac runner), the helper's tests on
-# Linux, macOS and Windows, then the mod's tests and the jar, with every helper checked (no MSVC runtime import, no
-# build-machine paths) and the packaging checks. The jar is uploaded as the "jar" artifact.
+# Linux, macOS and Windows, then every Stonecutter node's tests and jar (scripts/nodes.sh lists the nodes), with
+# every helper checked (right format, no MSVC runtime import, no build-machine paths) and the packaging checks. The
+# jars, one per node, are uploaded as the "jars" artifact.
 on:
   pull_request:
   push:
@@ -39,7 +40,8 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q clang lld llvm
 
       # build-helpers.sh runs zig through mise (mise exec zig@0.15).
-      - uses: jdx/mise-action@v3
+      # v5 runs on Node 24 (v3 ran on the deprecated Node 20).
+      - uses: jdx/mise-action@v5
         with:
           install: false
       - run: mise install zig@0.15
@@ -108,10 +110,10 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then cargo test --locked --bins; else cargo test --locked; fi
 
   jar:
-    name: Mod tests and jar
+    name: Mod tests and jars
     needs: [helpers-linux-windows, helpers-macos]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
@@ -143,16 +145,27 @@ jobs:
         with:
           workspaces: helper
 
-      # test builds the release helper for this runner first (HelperProcessTest runs it); jar refuses unless all six
-      # helpers are present, match their BUILDINFO and were built from this helper source, and the notices match
-      # Cargo.lock.
-      - name: Tests and jar
+      # Every node's tests (they run a release helper built for this runner, :cargoBuildHelper) and jar. A jar refuses
+      # to build unless all six helpers are present, match their BUILDINFO and were built from this helper source,
+      # and the notices match Cargo.lock.
+      - name: Tests and jars
         run: ./gradlew build --console=plain
 
-      - name: Check the jar's helpers
-        run: bash scripts/check-helpers.sh build/libs/p2pjoin-*.jar
+      - name: Check every jar
+        run: |
+          set -euo pipefail
+          n=0
+          while read -r node; do
+            mc=${node%-*}; loader=${node##*-}
+            jars=(versions/"$node"/build/libs/p2pjoin-*+"$mc"-"$loader".jar)
+            [ "${#jars[@]}" -eq 1 ] && [ -f "${jars[0]}" ] || { echo "::error::$node: expected one jar, found: ${jars[*]}"; exit 1; }
+            echo "== $node: ${jars[0]}"
+            bash scripts/check-helpers.sh "${jars[0]}"
+            n=$((n + 1))
+          done < <(bash scripts/nodes.sh)
+          echo "checked $n jars"
 
-      - name: Packaging checks
+      - name: Packaging checks (every node)
         run: bash scripts/test-packaging.sh
 
       - name: Test report
@@ -160,12 +173,12 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-report
-          path: build/reports/tests/test/
+          path: versions/*/build/reports/tests/test/
           retention-days: 7
 
       - uses: actions/upload-artifact@v7
         with:
-          name: jar
-          path: build/libs/p2pjoin-*.jar
+          name: jars
+          path: versions/*/build/libs/p2pjoin-*.jar
           if-no-files-found: error
           retention-days: 14

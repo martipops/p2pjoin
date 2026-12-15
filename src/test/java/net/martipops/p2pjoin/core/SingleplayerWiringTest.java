@@ -42,13 +42,57 @@ class SingleplayerWiringTest {
             assertTrue(s.contains("method = \"onServerCrash\"") && s.contains("HostTunnel.serverCrashed("), m);
         }
         String host = read("server/HostTunnel.java");
-        assertTrue(host.contains("public static void onStopping(ServerStoppingEvent event) {\n        serverGone("));
-        assertTrue(host.contains("public static void onStopped(ServerStoppedEvent event) {\n        serverGone("));
+        assertTrue(host.contains("public static void onStopping(MinecraftServer s) {\n        serverGone("));
+        assertTrue(host.contains("public static void onStopped(MinecraftServer s) {\n        serverGone("));
+    }
+
+    private static final Path NEOFORGE = Path.of("src/neoforge/java/net/martipops/p2pjoin/neoforge/P2PJoinNeoForge.java");
+    private static final Path FABRIC = Path.of("src/fabric/java/net/martipops/p2pjoin/fabric/P2PJoinFabric.java");
+    private static final Path FABRIC_CLIENT = Path.of("src/fabric/java/net/martipops/p2pjoin/fabric/P2PJoinFabricClient.java");
+
+    /** Both loaders forward every server event the host needs, the commands and the pause button. */
+    @Test
+    void bothLoadersForwardEveryHostEvent() throws Exception {
+        String neo = Files.readString(NEOFORGE);
+        for (String s : new String[] {"(ServerStartedEvent e) -> HostTunnel.onStarted(e.getServer())",
+                "(ServerStoppingEvent e) -> HostTunnel.onStopping(e.getServer())",
+                "(ServerStoppedEvent e) -> HostTunnel.onStopped(e.getServer())",
+                "(RegisterCommandsEvent e) -> HostTunnel.registerCommands(e.getDispatcher())",
+                "OpenToP2P.pauseButton(e.getScreen(), e.getListenersList())", "Platform.bind(", "Config.bind("}) {
+            assertTrue(neo.contains(s), "NeoForge: " + s);
+        }
+        String fabric = Files.readString(FABRIC);
+        for (String s : new String[] {"SERVER_STARTED.register(HostTunnel::onStarted)",
+                "SERVER_STOPPING.register(HostTunnel::onStopping)", "SERVER_STOPPED.register(HostTunnel::onStopped)",
+                "HostTunnel.registerCommands(dispatcher)", "Platform.bind(", "Config.bind("}) {
+            assertTrue(fabric.contains(s), "Fabric: " + s);
+        }
+        assertTrue(Files.readString(FABRIC_CLIENT).contains("OpenToP2P.pauseButton(screen, widgets)"));
+    }
+
+    /**
+     * 26.3+: World Options can unpublish a running world. The hook closes the tunnel only after a successful
+     * unpublish, only for the world that is open to P2P, through the same once-only cleanup as a stop.
+     */
+    @Test
+    void anUnpublishedWorldClosesItsTunnel() throws Exception {
+        String config = Files.readString(Path.of("src/main/resources/p2pjoin.mixins.json"));
+        assertTrue(config.contains("\"IntegratedServerUnpublishMixin\""));
+        String mixin = read("mixin/IntegratedServerUnpublishMixin.java");
+        assertTrue(mixin.contains("@Inject(method = \"unpublishServer\", at = @At(\"RETURN\"))"));
+        assertTrue(mixin.contains("if (cir.getReturnValueZ()) {\n            HostTunnel.worldUnpublished("));
+        String host = read("server/HostTunnel.java");
+        String body = host.substring(host.indexOf("public static void worldUnpublished(MinecraftServer s) {"));
+        body = body.substring(0, body.indexOf("\n    }\n"));
+        assertTrue(body.contains("if (!world || s == null || s != server) {\n                return;"), body);
+        assertTrue(body.contains("serverGone(s);"), body);
     }
 
     @Test
     void theDevCrashHookIsNeverRegisteredInProduction() throws Exception {
-        String mod = read("P2PJoin.java");
-        assertTrue(mod.contains("if (!FMLEnvironment.isProduction() && Boolean.getBoolean(DevCrashHook.PROPERTY))"));
+        assertTrue(Files.readString(NEOFORGE).contains(
+                "if (!FMLEnvironment.isProduction() && Boolean.getBoolean(DevCrashHook.PROPERTY))"));
+        assertTrue(Files.readString(FABRIC).contains(
+                "if (loader.isDevelopmentEnvironment() && Boolean.getBoolean(DevCrashHook.PROPERTY))"));
     }
 }

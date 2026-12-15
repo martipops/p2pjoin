@@ -329,6 +329,21 @@ fn silent_peers_time_out_and_pending_is_capped_per_source() {
     assert!(!server.helper.seen.iter().any(|v| v["event"] == "peer_connected"));
 }
 
+/// What the process list shows as a process's arguments: /proc on Linux, `ps` elsewhere (macOS).
+fn process_args(pid: u32) -> String {
+    #[cfg(target_os = "linux")]
+    {
+        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap();
+        String::from_utf8_lossy(&raw).replace('\0', " ")
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let out = std::process::Command::new("ps").args(["-o", "args=", "-p", &pid.to_string()]).output().unwrap();
+        assert!(out.status.success(), "ps failed");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+}
+
 /// A raw iroh endpoint bound to `ip` (any 127.x.y.z works on Linux), to play a peer from a
 /// chosen source address.
 async fn raw_endpoint(ip: [u8; 4]) -> iroh::Endpoint {
@@ -359,9 +374,10 @@ fn the_code_can_come_on_stdin_and_stays_out_of_the_process_list() {
     }
     let port = client.wait_for("listening", WAIT)["port"].as_u64().unwrap() as u16;
     assert_eq!(echo_once(port, b"secret-free").unwrap(), b"secret-free");
-    let cmdline = std::fs::read(format!("/proc/{}/cmdline", client.child.id())).unwrap();
+    let args = process_args(client.child.id());
+    assert!(args.contains("connect"), "read the helper's arguments: {args:?}");
     let token = &server.code[53..];
-    assert!(!String::from_utf8_lossy(&cmdline).contains(token), "token in the process arguments");
+    assert!(!args.contains(token), "token in the process arguments");
     server.helper.wait_for("peer_connected", WAIT);
 }
 
@@ -406,7 +422,10 @@ fn socket_counts_arrive_in_order_and_count_waiting_sockets() {
     }
 }
 
+// Needs two source IPs on loopback: Linux routes all of 127.0.0.0/8 to lo, macOS has only 127.0.0.1
+// unless aliases are added (ifconfig lo0 alias), so elsewhere it is ignored rather than failing.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs 127.0.0.2 and 127.0.0.3 on loopback (Linux only by default)")]
 fn a_flooding_ip_does_not_lock_out_another_ip() {
     // Shared budget: 3 handshakes, no refill. Per IP: 2. Before the fix, refused attempts from one
     // source still spent the shared budget, so the flood below would lock everyone out.

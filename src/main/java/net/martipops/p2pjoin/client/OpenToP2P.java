@@ -2,6 +2,7 @@ package net.martipops.p2pjoin.client;
 
 import java.net.InetAddress;
 import net.martipops.p2pjoin.P2PJoin;
+import net.martipops.p2pjoin.core.PauseAnchor;
 import net.martipops.p2pjoin.core.SideButton;
 import net.martipops.p2pjoin.server.HostTunnel;
 import net.minecraft.client.Minecraft;
@@ -12,8 +13,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.minecraft.client.gui.screens.Screen;
 
 /**
  * The "Open to P2P" button beside Open to LAN on the pause screen of a singleplayer world.
@@ -28,8 +28,9 @@ public final class OpenToP2P {
     private static final int HEIGHT = 20;
     /** PauseScreen.BUTTON_WIDTH_FULL: two half buttons and the gap between them. */
     private static final int PAUSE_ROW_WIDTH = 204;
-    private static final Component LAN = Component.translatable("menu.shareToLan");
-    private static final Component REPORTING = Component.translatable("menu.playerReporting");
+    /** The buttons we sit beside ({@link PauseAnchor}): Open to LAN up to 26.1.2, World Options from 26.3. */
+    private static final java.util.List<Component> ANCHORS =
+            PauseAnchor.KEYS.stream().map(k -> (Component) Component.translatable(k)).toList();
 
     /**
      * 127.0.0.1, not {@code getLoopbackAddress()}: with IPv6 preferred (as NeoForge sets) that is ::1,
@@ -54,28 +55,31 @@ public final class OpenToP2P {
         return loopbackPublish;
     }
 
-    @SubscribeEvent
-    public static void onPauseScreen(ScreenEvent.Init.Post event) {
-        if (!(event.getScreen() instanceof PauseScreen pause) || !pause.showsPauseMenu()) {
-            return;
+    /**
+     * After a screen's init (the loader's screen event, with the screen's widgets): the button to add,
+     * or null if this isn't a singleplayer world's pause menu.
+     */
+    public static Button pauseButton(Screen screen, Iterable<? extends GuiEventListener> listeners) {
+        if (!(screen instanceof PauseScreen pause) || !pause.showsPauseMenu()) {
+            return null;
         }
         Minecraft mc = Minecraft.getInstance();
         IntegratedServer server = mc.getSingleplayerServer();
         if (server == null) {
-            return;
+            return null;
         }
         AbstractWidget anchor = null;
-        for (GuiEventListener l : event.getListenersList()) {
-            if (l instanceof AbstractWidget w && (w.getMessage().equals(LAN) || w.getMessage().equals(REPORTING))) {
+        for (GuiEventListener l : listeners) {
+            if (l instanceof AbstractWidget w && ANCHORS.contains(w.getMessage())) {
                 anchor = w;
             }
         }
         if (anchor == null) {
-            return;
+            return null;
         }
         // The anchor is the right half of its row, which is the pause menu's full width.
         int rowRight = anchor.getX() + anchor.getWidth();
-        SideButton.Pos pos = SideButton.place(event.getScreen().width, rowRight - PAUSE_ROW_WIDTH, rowRight,
+        SideButton.Pos pos = SideButton.place(screen.width, rowRight - PAUSE_ROW_WIDTH, rowRight,
                 anchor.getY(), WIDTH);
         int x = pos.x();
         int y = pos.y();
@@ -103,7 +107,7 @@ public final class OpenToP2P {
                     .tooltip(Tooltip.create(Component.literal(tip)))
                     .build();
         }
-        event.addListener(button);
+        return button;
     }
 
     private static void open(Minecraft mc, IntegratedServer server) {
@@ -116,7 +120,11 @@ public final class OpenToP2P {
             boolean ok;
             loopbackPublish = true;
             try {
+                //? if >=26.3 {
+                /*ok = server.publishServer(net.minecraft.server.MinecraftServer.MultiplayerScope.LAN, false, port);
+                *///?} else {
                 ok = server.publishServer(null, false, port);
+                //?}
             } finally {
                 loopbackPublish = false;
             }

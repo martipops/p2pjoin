@@ -23,9 +23,9 @@ Security problems go privately through [SECURITY.md](SECURITY.md), not issues.
 1. Open an issue first for anything bigger than a small fix, so we can agree on the approach.
 2. Fork, branch from `main`, keep one logical change per commit, and write short commit subjects (under 72
    characters) with a body for the details.
-3. Run the tests (see [docs/building.md](docs/building.md)): `./gradlew test` for the mod and
-   `cd helper && cargo test --locked` for the helper. CI runs both, builds all six helpers and the jar on every
-   pull request.
+3. Run the tests (see [docs/building.md](docs/building.md)): `./gradlew test` for the mod on every version and
+   loader, and `cd helper && cargo test --locked` for the helper. CI runs both, builds all six helpers and every
+   jar on every pull request.
 4. Open the pull request against `main` and fill in the template.
 
 ### Ground rules for the code
@@ -33,6 +33,8 @@ Security problems go privately through [SECURITY.md](SECURITY.md), not issues.
 - **The join code is a secret.** Never log it, put it on a command line, or write it anywhere new. Anything new
   the mod logs that could hold an address goes through `LogSafe`.
 - **The helper forwards to one fixed target.** A peer must never choose where its streams go.
+- **Loader code stays in its folder** (`src/neoforge`, `src/fabric`); shared code goes through `Platform`, and
+  version differences through Stonecutter comments. Check every node builds.
 - **Pure logic goes in the `core` package** (`net.martipops.p2pjoin.core`, no Minecraft classes), so plain JUnit
   tests it.
 - **Helper dependencies** must be under a permissive license on the `helper/about.toml` list; rerun

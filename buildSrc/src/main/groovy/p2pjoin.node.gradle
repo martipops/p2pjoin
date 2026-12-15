@@ -1,0 +1,101 @@
+// Applied by build.neoforge.gradle.kts and build.fabric.gradle.kts: what every node's jar shares, whatever the
+// loader. The helper (helper/), its prebuilt binaries (natives/), the licences and notices live once at the
+// repository root; each node packages the same six helpers.
+//
+// scripts/build-helpers.sh puts natives/<platform>/<binary> + BUILDINFO.json in place. stageNatives
+// copies every platform whose binary matches its BUILDINFO hash and whose source digest matches the
+// current helper source, with natives/manifest.json listing each one's SHA-256. At runtime the mod
+// refuses to run a helper whose bytes don't match that manifest.
+// verifyNatives (run before `jar`) fails unless ALL platforms are present and current, so a release
+// jar can't silently miss one. Dev runs (runClient/runServer) only need stageNatives.
+
+def repo = rootProject.layout.projectDirectory
+
+def helperPlatforms = ['linux-x86_64', 'linux-aarch64', 'windows-x86_64', 'windows-aarch64', 'macos-x86_64', 'macos-aarch64']
+def configureNatives = { StageNatives t, boolean strictMode, String out ->
+    t.nativesDir = repo.dir('natives')
+    t.nativeFiles.from(rootProject.fileTree('natives'))
+    t.helperDir = repo.dir('helper')
+    t.helperSources.from(rootProject.fileTree('helper') { include 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'src/**' })
+    t.noticesFile = repo.file('licenses/helper-third-party.html')
+    t.platforms = helperPlatforms
+    t.strict = strictMode
+    t.outputDir = layout.buildDirectory.dir(out)
+}
+// Dev runs may stage from another natives folder (-Pp2pjoin.nativesRoot=<dir>: scripts/join-test.sh puts this machine's
+// helper there). The release check, verifyNatives, always reads the repository's natives/.
+def devNativesRoot = findProperty('p2pjoin.nativesRoot')
+def stageNatives = tasks.register('stageNatives', StageNatives) {
+    configureNatives(it, false, 'natives-staged')
+    if (devNativesRoot) {
+        it.nativesDir = rootProject.layout.projectDirectory.dir(devNativesRoot.toString())
+        it.nativeFiles.setFrom(rootProject.fileTree(devNativesRoot.toString()))
+    }
+}
+// A test jar without some platforms (e.g. macOS while the Mac is away) must be asked for by name:
+//   ./gradlew :26.1.2-neoforge:jar -PskipPlatforms=macos-x86_64,macos-aarch64
+// Every platform not listed is still required and strictly checked. The jar is named *-partial.jar
+// and its manifest lists only the platforms inside; on a missing one the mod says so and won't run.
+def skipPlatforms = (findProperty('skipPlatforms') ?: '').toString().split(',').collect { it.trim() }.findAll { it }
+skipPlatforms.each { if (!(it in helperPlatforms)) throw new GradleException("skipPlatforms: unknown platform '${it}'") }
+def verifyNatives = tasks.register('verifyNatives', StageNatives) {
+    configureNatives(it, true, 'natives-verified')
+    it.platforms = helperPlatforms - skipPlatforms
+}
+
+/** licenses/helper-third-party.html must have been generated from the current Cargo.lock. */
+def verifyNotices = tasks.register('verifyNotices') {
+    def notices = repo.file('licenses/helper-third-party.html')
+    def lock = repo.file('helper/Cargo.lock')
+    inputs.files(notices, lock)
+    doLast {
+        def want = StageNatives.sha256(lock.asFile)
+        if (!notices.asFile.text.contains("Cargo.lock sha256 ${want}")) {
+            throw new GradleException("licenses/helper-third-party.html is stale; run scripts/gen-notices.sh")
+        }
+        // The helper is this project, not a third party (helper/about.toml ignores unpublished crates).
+        if (notices.asFile.text.contains('crates/p2pjoin-helper ')) {
+            throw new GradleException("licenses/helper-third-party.html lists p2pjoin-helper itself; run scripts/gen-notices.sh")
+        }
+    }
+}
+
+// The release jar packages verifyNatives' own output: the bytes it checked, nothing staged separately.
+// Dev runs read the lenient staging from a folder instead (-Dp2pjoin.nativesDir), so no natives go
+// through processResources at all.
+tasks.named('processResources', ProcessResources) {
+    from(repo.file('LICENSE')) { into 'META-INF'; rename { 'LICENSE-p2pjoin.txt' } }
+    from(repo.file('NOTICE')) { into 'META-INF'; rename { 'NOTICE-p2pjoin.txt' } }
+    // musl is linked statically into the Linux helpers; its MIT copyright travels with the jar.
+    from(repo.file('licenses/musl-COPYRIGHT.txt')) { into 'META-INF' }
+}
+tasks.named('jar', Jar) {
+    dependsOn verifyNotices
+    from(verifyNatives)
+    if (skipPlatforms) {
+        archiveClassifier = 'partial'
+    }
+}
+
+// ---- Unit tests -------------------------------------------------------------------------------
+// They cover the mod's pure-Java core, plus source and vanilla-bytecode checks; HelperProcessTest also
+// runs a release build of the helper, built once for all nodes by the root's cargoBuildHelper.
+// They run from the repository root, where the shared sources are.
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    dependsOn ':cargoBuildHelper'
+    workingDir = repo.asFile
+    // A hang fails the test instead of the whole run.
+    systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
+    systemProperty 'p2pjoin.test.helper', repo.file('helper/target/release/p2pjoin-helper').asFile.absolutePath
+    // Which node runs them: the source checks read src/<loader>, the vanilla checks this node's game.
+    systemProperty 'p2pjoin.test.loader', project.name.substring(project.name.indexOf('-') + 1)
+    systemProperty 'p2pjoin.test.mc', project.name.substring(0, project.name.indexOf('-'))
+    maxHeapSize = '512m'
+    testLogging { events 'failed'; exceptionFormat 'full' }
+}

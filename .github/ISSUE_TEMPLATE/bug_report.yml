@@ -16,6 +16,13 @@ body:
     validations:
       required: true
   - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft version and loader
+      options: ["26.1.2 NeoForge", "26.1.2 Fabric", "26.3 NeoForge", "26.3 Fabric", "26.4 Fabric"]
+    validations:
+      required: true
+  - type: dropdown
     id: role
     attributes:
       label: What you were doing

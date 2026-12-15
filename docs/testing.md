@@ -5,8 +5,8 @@ Join on a setup that isn't covered yet (see "What hasn't been tested" in the REA
 doing, and the results are worth an issue, working or not.
 
 ## Before (host)
-- [ ] Use a **test server** first, not your real one. Any NeoForge 26.1.2.130 server works; put
-      the P2P Join jar in `mods/`.
+- [ ] Use a **test server** first, not your real one. Any supported version and loader works (see the README);
+      put the matching P2P Join jar in `mods/` (on Fabric, with Fabric API).
 - [ ] `server.properties`: `online-mode=true`, `white-list=true`, `enforce-whitelist=true`,
       `prevent-proxy-connections=false` (the default). Whitelist the player. The tunnel refuses to start
       without the first three; the log says why.
@@ -17,7 +17,7 @@ doing, and the results are worth an issue, working or not.
       the whitelist still decides who plays.
 
 ## Player
-- [ ] Put the jar in the instance's `mods/` (same NeoForge 26.1.2 instance as the server pack).
+- [ ] Put the matching jar in the instance's `mods/` (same Minecraft version as the server, and its pack).
 - [ ] Multiplayer → **Add Server** → Server Address = the whole code, dot included (no port) → Done.
 - [ ] The server list shows the MOTD and a ping in green bars (not "Can't resolve hostname").
 - [ ] **Windows:** no black console window pops up when the list pings or you join.

@@ -28,6 +28,39 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class IntegratedServerPublishMixin {
     @Shadow @Final private Minecraft minecraft;
     @Shadow private int publishedPort;
+    //? if >=26.3 {
+    /*@Shadow private void setMultiplayerScope(net.minecraft.server.MinecraftServer.MultiplayerScope scope) {}
+
+    /^*
+     * 26.3+: the three-argument publishServer sets guest command access (which refreshes permissions) and
+     * calls this one, which only listens, builds the LAN pinger and sets the scope.
+     ^/
+    @Inject(method = "publishServer(Lnet/minecraft/server/MinecraftServer$MultiplayerScope;I)Z", at = @At("HEAD"),
+            cancellable = true)
+    private void p2pjoin$publishOnLoopbackOnly(net.minecraft.server.MinecraftServer.MultiplayerScope scope, int port,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (!OpenToP2P.loopbackPublish()) {
+            return;
+        }
+        IntegratedServer self = (IntegratedServer) (Object) this;
+        if (scope == net.minecraft.server.MinecraftServer.MultiplayerScope.OFF || self.isPublished()) {
+            cir.setReturnValue(false);
+            return;
+        }
+        try {
+            minecraft.prepareForMultiplayer();
+            minecraft.getConnection().prepareKeyPair();
+            self.getConnection().startTcpServerListener(OpenToP2P.LOOPBACK_V4, port);
+        } catch (IOException e) {
+            P2PJoin.LOG.warn("P2P: could not listen on 127.0.0.1:{}: {}", port, LogSafe.text(e.getMessage()));
+            cir.setReturnValue(false);
+            return;
+        }
+        publishedPort = port;
+        setMultiplayerScope(scope);
+        cir.setReturnValue(true);
+    }
+    *///?} else {
     @Shadow private @Nullable GameType publishedGameType;
 
     @Inject(method = "publishServer", at = @At("HEAD"), cancellable = true)
@@ -56,4 +89,5 @@ abstract class IntegratedServerPublishMixin {
         }
         cir.setReturnValue(true);
     }
+    //?}
 }

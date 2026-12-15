@@ -4,12 +4,14 @@
   "compatibilityLevel": "JAVA_21",
   "minVersion": "0.8",
   "mixins": [
-    "MinecraftServerCrashMixin"
+    "MinecraftServerCrashMixin",
+    "CommandSourceStackAccessor"
   ],
   "client": [
     "ServerNameResolverMixin",
     "IntegratedServerPublishMixin",
     "IntegratedServerCrashMixin",
+    "IntegratedServerUnpublishMixin",
     "ConnectScreenLogMixin",
     "ConnectThreadLogMixin",
     "ServerStatusPingerLogMixin",

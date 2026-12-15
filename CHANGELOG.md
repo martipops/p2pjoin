@@ -11,7 +11,8 @@ release.
 First public alpha.
 
 ### Added
-- Join a NeoForge 26.1.2 server or singleplayer world by a join code: no port forwarding, no account, no VPN.
+- Join a server or singleplayer world by a join code: no port forwarding, no account, no VPN.
+- Minecraft 26.1.2 and 26.3 on NeoForge and Fabric, 26.4 on Fabric: one jar per version and loader.
 - QUIC hole punching through iroh, with a relay fallback when a direct path can't be made.
 - Dedicated server: a join code on start, `/p2pjoin code`, `status`, `rotate` and `help`.
 - Singleplayer: **Open to P2P** in the pause menu, a new code each time, host commands without cheats.

@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import net.martipops.p2pjoin.Config;
 import net.martipops.p2pjoin.P2PJoin;
+import net.martipops.p2pjoin.Platform;
 import net.martipops.p2pjoin.core.CodeReply;
 import net.martipops.p2pjoin.core.CommandHelp;
 import net.martipops.p2pjoin.core.Helper;
@@ -33,12 +34,7 @@ import net.minecraft.server.rcon.RconConsoleSource;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionCheck;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.event.server.ServerStartedEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.minecraft.server.permissions.Permissions;
 
 /**
  * Host side: runs {@code p2pjoin-helper serve} pointed at this server's own listener, and nothing
@@ -52,6 +48,8 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
  *       only gate; online-mode is still required. It stops with the world.</li>
  * </ul>
  * Rate limits, admission and log redaction are the same in both: same helper, same filter.
+ * The loaders' entry points call {@link #onStarted}, {@link #onStopping}, {@link #onStopped} and
+ * {@link #registerCommands} from their own server events.
  *
  * <p>Dedicated server details: the join code admits people who have it to the Minecraft port only; online-mode
  * and the whitelist decide who plays, so the tunnel refuses to start without them (see
@@ -77,6 +75,11 @@ public final class HostTunnel {
 
     public enum State { STOPPED, STARTING, READY, FAILED }
 
+    /** Vanilla's command levels (Commands.LEVEL_*, gone in 26.4), built the same way on every version. */
+    private static final PermissionCheck GAMEMASTERS = new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER);
+    private static final PermissionCheck ADMINS = new PermissionCheck.Require(Permissions.COMMANDS_ADMIN);
+    private static final PermissionCheck OWNERS = new PermissionCheck.Require(Permissions.COMMANDS_OWNER);
+
     private static final NativeStore STORE = NativeStore.forThisJar();
     private static Helper helper;
     private static MinecraftServer server;
@@ -96,9 +99,8 @@ public final class HostTunnel {
 
     private HostTunnel() {}
 
-    @SubscribeEvent
-    public static void onStarted(ServerStartedEvent event) {
-        MinecraftServer s = event.getServer();
+    /** The server has started (dedicated or integrated). */
+    public static void onStarted(MinecraftServer s) {
         if (!s.isDedicatedServer() || !Config.HOST_ENABLED.get()) {
             return;
         }
@@ -155,7 +157,7 @@ public final class HostTunnel {
                 setState(State.FAILED, "hosting a dedicated server from Windows is not supported");
                 return;
             }
-        } else if (DEV_OFFLINE_WORLD && !FMLEnvironment.isProduction()) {
+        } else if (DEV_OFFLINE_WORLD && !Platform.get().isProduction()) {
             server.setUsesAuthentication(false);
         }
         HostPolicy.Verdict verdict = world
@@ -167,7 +169,8 @@ public final class HostTunnel {
             verdict.blockers().forEach(b -> P2PJoin.LOG.error("P2P tunnel not started: {}", LogSafe.text(b)));
             P2PJoin.LOG.error(world
                     ? "P2P: this world is in offline mode, so anyone with the code could join as anyone"
-                    : "P2P: fix server.properties, or set host.allowOpenServer=true in config/p2pjoin-common.toml for a test server");
+                    : "P2P: fix server.properties, or set host.allowOpenServer=true in config/" + Platform.get().configFile()
+                            + " for a test server");
             setState(State.FAILED, "login settings would let anyone with the code in");
             tellHost("P2P: not opened: " + String.join("; ", verdict.blockers()));
             return;
@@ -378,18 +381,16 @@ public final class HostTunnel {
     }
 
     /** A normal stop (Save and Quit, quitting the game, /stop). */
-    @SubscribeEvent
-    public static void onStopping(ServerStoppingEvent event) {
-        serverGone(event.getServer());
+    public static void onStopping(MinecraftServer s) {
+        serverGone(s);
     }
 
     /**
      * Every stop ends here, including a crash in a server tick, which skips the stopping event (the
      * server's finally block still posts this one). Does nothing if onStopping already cleaned up.
      */
-    @SubscribeEvent
-    public static void onStopped(ServerStoppedEvent event) {
-        serverGone(event.getServer());
+    public static void onStopped(MinecraftServer s) {
+        serverGone(s);
     }
 
     /**
@@ -401,6 +402,24 @@ public final class HostTunnel {
         if (s == server) {
             P2PJoin.LOG.warn("P2P: the server crashed; stopping the tunnel");
         }
+        serverGone(s);
+    }
+
+    /**
+     * 26.3+: the world stopped listening (World Options set multiplayer Off, or a new port or scope, which
+     * unpublishes before publishing again). The tunnel points at the old listener: close it, which also
+     * revokes its code; Open to P2P again makes a fresh one for the new listener. A dedicated server or a
+     * world that isn't open to P2P is left alone.
+     */
+    public static void worldUnpublished(MinecraftServer s) {
+        synchronized (HostTunnel.class) {
+            if (!world || s == null || s != server) {
+                return;
+            }
+        }
+        P2PJoin.LOG.info("P2P: the world stopped listening; closing its tunnel");
+        tellHost("P2P: closed, because the world's multiplayer setting changed. The old code no longer works; "
+                + "Open to P2P again for a new one.");
         serverGone(s);
     }
 
@@ -455,15 +474,33 @@ public final class HostTunnel {
         return 1;
     }
 
-    @SubscribeEvent
-    public static void onCommands(RegisterCommandsEvent event) {
-        CommandDispatcher<CommandSourceStack> d = event.getDispatcher();
+    /**
+     * A host subcommand: who may run it is checked when it runs, on every version. Up to 26.3 it is also
+     * the node's requirement, so the subcommand stays hidden from those who can't run it; 26.4 accepts only
+     * vanilla permission levels there (they are sent to clients), and ours also asks whether the player
+     * owns the singleplayer world.
+     */
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> sub(String name,
+            Predicate<CommandSourceStack> who, com.mojang.brigadier.Command<CommandSourceStack> run) {
+        com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> b = Commands.literal(name);
+        //? if <26.4 {
+        b.requires(who);
+        //?}
+        return b.executes(ctx -> {
+            if (!who.test(ctx.getSource())) {
+                ctx.getSource().sendFailure(Component.literal("P2P: you can't run /" + CommandHelp.ROOT + " " + name + " here"));
+                return 0;
+            }
+            return run.run(ctx);
+        });
+    }
+
+    /** /p2pjoin, registered from the loader's command event. */
+    public static void registerCommands(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal(CommandHelp.ROOT)
                 .executes(HostTunnel::help)
                 .then(Commands.literal(CommandHelp.HELP).executes(HostTunnel::help))
-                .then(Commands.literal(CommandHelp.CODE)
-                        .requires(host(Commands.LEVEL_ADMINS))
-                        .executes(ctx -> {
+                .then(sub(CommandHelp.CODE, host(ADMINS), ctx -> {
                             String c = code;
                             CommandSourceStack src = ctx.getSource();
                             if (c == null) {
@@ -472,23 +509,20 @@ public final class HostTunnel {
                                 return 0;
                             }
                             CodeReply.Channel ch = src.isPlayer() ? CodeReply.Channel.PLAYER
-                                    : src.source instanceof RconConsoleSource ? CodeReply.Channel.RCON
+                                    : ((net.martipops.p2pjoin.mixin.CommandSourceStackAccessor) src).p2pjoin$source() instanceof RconConsoleSource
+                                    ? CodeReply.Channel.RCON
                                     : CodeReply.Channel.CONSOLE;
                             MutableComponent shown = ch == CodeReply.Channel.PLAYER ? copyLink(c)
                                     : Component.literal(CodeReply.forChannel(ch, c, P2PJoin.workDir().resolve(CODE_FILE)).text());
                             src.sendSuccess(() -> shown, false);
                             return 1;
                         }))
-                .then(Commands.literal(CommandHelp.STATUS)
-                        .requires(host(Commands.LEVEL_GAMEMASTERS))
-                        .executes(ctx -> {
+                .then(sub(CommandHelp.STATUS, host(GAMEMASTERS), ctx -> {
                             String msg = "P2P tunnel: " + state + (detail.isBlank() ? "" : " (" + detail + ")");
                             ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
                             return state == State.READY ? 1 : 0;
                         }))
-                .then(Commands.literal(CommandHelp.ROTATE)
-                        .requires(host(Commands.LEVEL_OWNERS))
-                        .executes(ctx -> {
+                .then(sub(CommandHelp.ROTATE, host(OWNERS), ctx -> {
                             try {
                                 String msg = rotate();
                                 ctx.getSource().sendSuccess(() -> Component.literal(msg), true);
@@ -498,9 +532,7 @@ public final class HostTunnel {
                                 return 0;
                             }
                         }))
-                .then(Commands.literal(CommandHelp.STOP)
-                        .requires(HostTunnel::isWorldHost)
-                        .executes(ctx -> {
+                .then(sub(CommandHelp.STOP, HostTunnel::isWorldHost, ctx -> {
                             if (!isOpenWorld(ctx.getSource().getServer())) {
                                 ctx.getSource().sendFailure(Component.literal("P2P: this world isn't open to P2P"));
                                 return 0;

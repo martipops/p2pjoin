@@ -1,0 +1,5 @@
+// Shared by every Stonecutter node: the native helper staging/verification (StageNatives) and the
+// p2pjoin.node plugin (natives, notices, licences, unit tests).
+plugins {
+    id 'groovy-gradle-plugin'
+}

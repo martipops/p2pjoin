@@ -56,10 +56,17 @@ class CommandHelpTest {
         String src = Files.readString(HOST_TUNNEL);
         assertTrue(src.contains("Commands.literal(CommandHelp.ROOT)\n                .executes(HostTunnel::help)"),
                 "a bare /p2pjoin prints the usage");
+        // HostTunnel's own level constants (vanilla's Commands.LEVEL_* are gone in 26.4), each the vanilla permission.
+        for (String[] level : new String[][] {{"GAMEMASTERS", "GAMEMASTER"}, {"ADMINS", "ADMIN"}, {"OWNERS", "OWNER"}}) {
+            assertTrue(src.contains("PermissionCheck " + level[0] + " = new PermissionCheck.Require(Permissions.COMMANDS_"
+                    + level[1] + ");"), level[0]);
+        }
+        // Each host subcommand checks who runs it when it runs (26.4 can't carry our check as a requirement).
+        assertTrue(src.contains("return b.executes(ctx -> {\n            if (!who.test(ctx.getSource())) {"));
         Map<String, CommandHelp.Who> registered = new LinkedHashMap<>();
         Matcher m = Pattern.compile(
-                        "Commands\\.literal\\(CommandHelp\\.([A-Z]+)\\)\\s*"
-                                + "(?:\\.requires\\((?:host\\(Commands\\.LEVEL_([A-Z]+)\\)|(HostTunnel::isWorldHost))\\))?")
+                        "(?:Commands\\.literal|sub)\\(CommandHelp\\.([A-Z]+)"
+                                + "(?:, (?:host\\(([A-Z]+)\\)|(HostTunnel::isWorldHost)), ctx ->)?")
                 .matcher(src);
         while (m.find()) {
             if (m.group(1).equals("ROOT")) {

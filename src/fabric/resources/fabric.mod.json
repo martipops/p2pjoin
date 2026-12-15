@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "${id}",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "Join a Minecraft server peer to peer by a join code, over iroh (QUIC hole punching with relay fallback). No port forwarding.",
+  "license": "${license}",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["net.martipops.p2pjoin.fabric.P2PJoinFabric"],
+    "client": ["net.martipops.p2pjoin.fabric.P2PJoinFabricClient"]
+  },
+  "mixins": ["p2pjoin.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader}",
+    "minecraft": "${minecraft}",
+    "java": ">=25",
+    "fabric-api-base": "*",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-command-api-v2": "*",
+    "fabric-screen-api-v1": "*"
+  }
+}

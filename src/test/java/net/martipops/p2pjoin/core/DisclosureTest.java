@@ -72,6 +72,19 @@ class DisclosureTest {
     }
 
     private static final Path MAIN = Path.of("src/main/java/net/martipops/p2pjoin");
+    /** The shared code and both loaders' entry points. */
+    private static final java.util.List<Path> ALL_SOURCES = java.util.List.of(MAIN,
+            Path.of("src/neoforge/java"), Path.of("src/fabric/java"));
+
+    private static java.util.List<Path> javaFiles() throws java.io.IOException {
+        java.util.List<Path> out = new java.util.ArrayList<>();
+        for (Path root : ALL_SOURCES) {
+            try (var files = java.nio.file.Files.walk(root)) {
+                files.filter(x -> x.toString().endsWith(".java")).forEach(out::add);
+            }
+        }
+        return out;
+    }
 
     /**
      * No global log filter any more (it deadlocked mod loading and a reload could drop it): the
@@ -86,8 +99,8 @@ class DisclosureTest {
                 "(getMessage\\(\\)|\\.message\\(\\)|\\.why\\(\\)|\\.reason\\(\\)|line\\.text\\(\\)|\\btarget\\b|\\bwhy\\b|, e\\)|\\(w\\)|, w\\)|, b\\))");
         java.util.List<String> bad = new java.util.ArrayList<>();
         int calls = 0;
-        try (var files = java.nio.file.Files.walk(MAIN)) {
-            for (Path f : files.filter(x -> x.toString().endsWith(".java")).toList()) {
+        {
+            for (Path f : javaFiles()) {
                 java.util.List<String> lines = java.nio.file.Files.readAllLines(f);
                 for (int i = 0; i < lines.size(); i++) {
                     var m = call.matcher(lines.get(i));
@@ -112,8 +125,8 @@ class DisclosureTest {
 
     @Test
     void noGlobalLogFilterIsInstalled() throws Exception {
-        try (var files = java.nio.file.Files.walk(MAIN)) {
-            for (Path f : files.filter(x -> x.toString().endsWith(".java")).toList()) {
+        {
+            for (Path f : javaFiles()) {
                 String src = java.nio.file.Files.readString(f);
                 assertFalse(src.contains("org.apache.logging.log4j"), f + " touches log4j");
             }

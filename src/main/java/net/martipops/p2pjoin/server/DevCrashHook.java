@@ -2,9 +2,7 @@ package net.martipops.p2pjoin.server;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.martipops.p2pjoin.Platform;
 
 /**
  * Dev runs only (registered when {@code p2pjoin.dev.crashHook} is set and not in production): when
@@ -17,9 +15,9 @@ public final class DevCrashHook {
 
     private DevCrashHook() {}
 
-    @SubscribeEvent
-    public static void onTick(ServerTickEvent.Post event) throws Exception {
-        Path trigger = FMLPaths.GAMEDIR.get().resolve(TRIGGER);
+    /** After each server tick (the loader's tick event). */
+    public static void onTick() throws java.io.IOException {
+        Path trigger = Platform.get().gameDir().resolve(TRIGGER);
         if (Files.deleteIfExists(trigger)) {
             throw new IllegalStateException("p2pjoin dev crash hook: a server tick crash on purpose");
         }

@@ -5,6 +5,11 @@ tests and builds the jar from a clean checkout. This page is for building and te
 
 You need Java 25 and a Rust toolchain (stable, edition 2024).
 
+The mod is one source tree built for several Minecraft versions and loaders with
+[Stonecutter](https://stonecutter.kikugie.dev): each node, `versions/<minecraft>-<loader>`, makes its own jar, and
+`scripts/nodes.sh` lists them (26.1.2 and 26.3 on NeoForge and Fabric, 26.4 on Fabric). Every jar carries the same
+six helpers.
+
 ## Build
 The helpers come from two machines, as in CI: Linux and Windows ones cross-built on Linux, macOS ones on a Mac.
 ```sh
@@ -16,17 +21,20 @@ The helpers come from two machines, as in CI: Linux and Windows ones cross-built
 # then, back on Linux:
 ./scripts/check-helpers.sh natives    # right formats, no MSVC runtime import, no build-machine folders
 ./scripts/gen-notices.sh              # only after a Cargo.lock change: licenses/helper-third-party.html
-./gradlew build                       # tests, then build/libs/p2pjoin-<version>.jar
+./gradlew build                       # every node's tests and jar:
+                                      #   versions/<node>/build/libs/p2pjoin-<version>+<minecraft>-<loader>.jar
+./gradlew :26.4-fabric:jar            # one node's jar (likewise :<node>:test)
 ```
 With no platform names, `build-helpers.sh` builds all six and stops at the first macOS one on Linux.
-- `./gradlew jar` fails unless **all six** helpers are present, match their BUILDINFO hash, and were built
+- A jar build fails unless **all six** helpers are present, match their BUILDINFO hash, and were built
   from the current helper source (`source_digest`, which includes `helper/.cargo/config.toml`) and a committed
   tree. Each one is copied first and the copy is checked, and the jar packages exactly that checked output. The
   notices must match the current `Cargo.lock`. The jar carries `natives/manifest.json`,
   `natives/THIRD-PARTY-NOTICES.html`, `META-INF/LICENSE-p2pjoin.txt`, `META-INF/NOTICE-p2pjoin.txt` and
   `META-INF/musl-COPYRIGHT.txt`.
 - A test jar without some platforms must be asked for by name, and is named `*-partial.jar`:
-  `./gradlew jar -PskipPlatforms=macos-x86_64,macos-aarch64`. On a missing platform the mod says so and won't run.
+  `./gradlew :<node>:jar -PskipPlatforms=macos-x86_64,macos-aarch64`. On a missing platform the mod says so and
+  won't run.
 - Cross-build tools: rustup targets, `zig` via [mise](https://mise.jdx.dev) (`mise exec zig@0.15`),
   `cargo-zigbuild` (Linux musl), `cargo-xwin` (Windows; ARM64 uses `--cross-compiler clang`, plus pure-Rust
   blake3), `cargo-about --features cli` (notices). macOS links against Apple's SDK frameworks, so build
@@ -38,16 +46,21 @@ With no platform names, `build-helpers.sh` builds all six and stops at the first
 ## Tests
 ```sh
 (cd helper && cargo test --locked)    # unit tests, plus end-to-end tests that run the helper binary offline
-./gradlew test                        # JUnit: command help, button placement, singleplayer wiring, executable cache,
-                                      # path walk, ACLs, events, lifecycle, pool, policy, redaction
-./scripts/test-packaging.sh           # the jar refuses missing, altered or stale helpers and stale notices
+./gradlew test                        # JUnit on every node (:<node>:test for one): command help, button placement,
+                                      # singleplayer wiring, config, executable cache, path walk, ACLs, events,
+                                      # lifecycle, pool, policy, redaction
+./scripts/test-packaging.sh [node...] # each node's jar refuses missing, altered or stale helpers and stale notices
+./scripts/join-test.sh [node...]      # a dev server and a headless client (Xvfb) per node: the client joins by code
 ```
 The helper's end-to-end tests use Unix signals, so on Windows run `cargo test --locked --bins`.
 
 ## Dev runs
-- `./gradlew runServer`: a dev server in `run/server`. Dev runs are offline mode, so set
-  `host.allowOpenServer = true` in `run/server/config/p2pjoin-common.toml` (after the first start: NeoForge
-  rewrites the file on load). `bench/rcon.py` sends commands if you turn RCON on in `server.properties`.
+- Dev runs are per node: `./gradlew :<node>:runServer`, `:<node>:runClient`, and so on. The examples below drop
+  the node prefix.
+- `./gradlew runServer`: a dev server in the node's run folder. Dev runs are offline mode, so set
+  `host.allowOpenServer = true` in its `config/p2pjoin-common.toml` (NeoForge; edit it after the first start, as
+  NeoForge rewrites the file on load) or `config/p2pjoin-common.properties` (Fabric). `bench/rcon.py` sends
+  commands if you turn RCON on in `server.properties`.
 - `./gradlew runClient [-PquickWorld=<save>] [-PjoinCode=<code>]`, and a second client with its own folder and
   name, `./gradlew runClient2 -PjoinCode=<code>`. `-PjoinCode` puts the code on the command line: dev only. Set
   `onboardAccessibility:false` in `run/client/options.txt` first, or the client waits on the welcome screen.
@@ -76,7 +89,8 @@ Untested so far; an easier, documented self-hosted option is planned. What it ta
 - Access control: the relay supports `access` modes (allowlist or denylist of endpoint ids, an HTTP callback, or
   `shared_token`). Client ids are random per launch, so an allowlist doesn't fit, and the helper doesn't send a
   `shared_token` yet.
-- Point everyone at it with `relayUrl = "https://relay.example.net./"` in `config/p2pjoin-common.toml`, on the
-  server and every player. Server and players must use the same relay.
+- Point everyone at it with `relayUrl = "https://relay.example.net./"` in `config/p2pjoin-common.toml` (NeoForge)
+  or `relayUrl=https://relay.example.net./` in `config/p2pjoin-common.properties` (Fabric), on the server and every
+  player. Server and players must use the same relay.
 - `relayUrl` replaces only the relay. Finding the server from its id still goes through n0's discovery (DNS), so
   n0 still sees the server's id with its relay and addresses, and joins still need n0's discovery to be up.

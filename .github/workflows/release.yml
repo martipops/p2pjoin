@@ -1,11 +1,12 @@
 name: Release
 
 # Cut by hand (Actions > Release > Run workflow) from main. Checks the version, runs the whole CI (all six helpers,
-# tests, the jar and its checks), names the jar p2pjoin-<version>+<minecraft>-neoforge.jar, tags v<version>, and
-# makes a GitHub release whose notes are that version's CHANGELOG.md section.
+# every node's tests and jar, and their checks), attaches one jar per node, p2pjoin-<version>+<minecraft>-<loader>.jar
+# (scripts/nodes.sh lists the nodes), tags v<version>, and makes a GitHub release whose notes are that version's
+# CHANGELOG.md section.
 #
-# Before running: set mod_version in gradle.properties and add a "## [<version>]" section to CHANGELOG.md, in a
-# merged pull request. The workflow refuses if either doesn't match the version you type.
+# Before running: set mod.version in stonecutter.properties.toml and add a "## [<version>]" section to CHANGELOG.md,
+# in a merged pull request. The workflow refuses if either doesn't match the version you type.
 #
 # Modrinth (off until set up): add the repository secret MODRINTH_TOKEN and the repository variable
 # MODRINTH_PROJECT_ID, then tick "Also upload to Modrinth".
@@ -40,7 +41,7 @@ jobs:
     name: Check the version
     runs-on: ubuntu-latest
     outputs:
-      mc: ${{ steps.check.outputs.mc }}
+      nodes: ${{ steps.check.outputs.nodes }}
     steps:
       - uses: actions/checkout@v7
 
@@ -50,12 +51,12 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::'$VERSION' isn't a version like 0.1.0"; exit 1; }
           [ "${GITHUB_REF}" = "refs/heads/main" ] || { echo "::error::run the release from main"; exit 1; }
-          mod=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2)
-          [ "$mod" = "$VERSION" ] || { echo "::error::gradle.properties has mod_version $mod, not $VERSION"; exit 1; }
+          mod=$(grep -E '^mod\.version *=' stonecutter.properties.toml | head -1 | cut -d'"' -f2)
+          [ "$mod" = "$VERSION" ] || { echo "::error::stonecutter.properties.toml has mod.version $mod, not $VERSION"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
             echo "::error::tag v$VERSION already exists"; exit 1
           fi
-          echo "mc=$(grep -E '^minecraft_version=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+          echo "nodes=$(bash scripts/nodes.sh --json)" >> "$GITHUB_OUTPUT"
 
       - name: Release notes from CHANGELOG.md
         run: |
@@ -87,23 +88,29 @@ jobs:
     permissions:
       contents: write
     env:
-      MC: ${{ needs.check.outputs.mc }}
+      NODES: ${{ needs.check.outputs.nodes }}
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: jar
+          name: jars
           path: built
       - uses: actions/download-artifact@v8
         with:
           name: release-notes
 
-      - name: Name the jar
+      - name: Collect the jars
         run: |
           set -euo pipefail
-          ls -l built
-          [ -f "built/p2pjoin-$VERSION.jar" ] || { echo "::error::no built/p2pjoin-$VERSION.jar"; exit 1; }
+          find built -name '*.jar' -exec ls -l {} +
           mkdir -p dist
-          cp "built/p2pjoin-$VERSION.jar" "dist/p2pjoin-$VERSION+$MC-neoforge.jar"
+          for node in $(jq -r '.[].node' <<<"$NODES"); do
+            mc=${node%-*}; loader=${node##*-}
+            want="p2pjoin-$VERSION+$mc-$loader.jar"
+            mapfile -t found < <(find built -name "$want")
+            [ "${#found[@]}" -eq 1 ] || { echo "::error::$node: expected one $want, found ${#found[@]}"; exit 1; }
+            cp "${found[0]}" "dist/$want"
+          done
+          [ "$(ls dist/*.jar | wc -l)" -eq "$(jq length <<<"$NODES")" ]
           (cd dist && sha256sum *.jar > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
@@ -128,8 +135,10 @@ jobs:
     needs: [check, github]
     if: inputs.modrinth && vars.MODRINTH_PROJECT_ID != ''
     runs-on: ubuntu-latest
-    env:
-      MC: ${{ needs.check.outputs.mc }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.check.outputs.nodes) }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -146,11 +155,12 @@ jobs:
         with:
           modrinth-id: ${{ vars.MODRINTH_PROJECT_ID }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          files: dist/p2pjoin-${{ inputs.version }}+${{ needs.check.outputs.mc }}-neoforge.jar
-          name: P2P Join ${{ inputs.version }} (${{ needs.check.outputs.mc }} NeoForge)
-          version: ${{ inputs.version }}+${{ needs.check.outputs.mc }}-neoforge
+          files: dist/p2pjoin-${{ inputs.version }}+${{ matrix.mc }}-${{ matrix.loader }}.jar
+          name: P2P Join ${{ inputs.version }} (${{ matrix.mc }} ${{ matrix.loader }})
+          version: ${{ inputs.version }}+${{ matrix.mc }}-${{ matrix.loader }}
           version-type: ${{ inputs.prerelease && 'alpha' || 'release' }}
           changelog-file: release-notes.md
-          loaders: neoforge
-          game-versions: ${{ needs.check.outputs.mc }}
+          loaders: ${{ matrix.loader }}
+          game-versions: ${{ matrix.mc }}
+          dependencies: ${{ matrix.loader == 'fabric' && 'fabric-api(required)' || '' }}
           java: 25

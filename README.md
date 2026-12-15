@@ -10,8 +10,8 @@
   <a href="https://github.com/martipops/p2pjoin/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/martipops/p2pjoin/ci.yml?branch=main&label=CI"></a>
   <a href="https://github.com/martipops/p2pjoin/releases"><img alt="Release" src="https://img.shields.io/github/v/release/martipops/p2pjoin?include_prereleases&label=release"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-f0a020">
-  <img alt="Minecraft 26.1.2" src="https://img.shields.io/badge/Minecraft-26.1.2-5fa83a">
-  <img alt="NeoForge" src="https://img.shields.io/badge/loader-NeoForge-2a3a5c">
+  <img alt="Minecraft 26.1.2 to 26.4" src="https://img.shields.io/badge/Minecraft-26.1.2%20%E2%80%93%2026.4-5fa83a">
+  <img alt="NeoForge and Fabric" src="https://img.shields.io/badge/loaders-NeoForge%20%C2%B7%20Fabric-2a3a5c">
   <a href="LICENSE"><img alt="License: GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-blue"></a>
   <!-- Modrinth, once the project exists:
   <a href="https://modrinth.com/mod/p2pjoin"><img alt="Modrinth" src="https://img.shields.io/modrinth/dt/p2pjoin?label=Modrinth"></a>
@@ -23,6 +23,7 @@
   <a href="#host-a-server">Host a server</a> ·
   <a href="#host-a-singleplayer-world">Host a world</a> ·
   <a href="#join">Join</a> ·
+  <a href="#how-it-compares">Compare</a> ·
   <a href="#security-and-privacy">Security and privacy</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="#known-limits">Known limits</a>
@@ -45,10 +46,18 @@ encrypted end to end.
 
 ## Install
 
-- Minecraft **26.1.2** with **NeoForge 26.1.2.130** or newer, and Java 25 (what 26.1.2 ships with).
-- Download `p2pjoin-<version>+26.1.2-neoforge.jar` from [Releases](https://github.com/martipops/p2pjoin/releases)
-  and put it in `mods/`: on the server (or the hosting player), and on every player who joins by code.
-- One jar for everyone: it carries the small network helper for Windows, macOS and Linux, on x64 and ARM64.
+| Minecraft | NeoForge | Fabric |
+|---|:---:|:---:|
+| 26.4 | (not yet) | ✓ |
+| 26.3 | ✓ (26.3.0.119+) | ✓ |
+| 26.1.2 | ✓ (26.1.2.130+) | ✓ |
+
+- Java 25 (what these versions ship with). Fabric needs [Fabric API](https://modrinth.com/mod/fabric-api) and
+  Fabric Loader 0.20.1 or newer.
+- Download the jar for your Minecraft version and loader from
+  [Releases](https://github.com/martipops/p2pjoin/releases), `p2pjoin-<version>+<minecraft>-<loader>.jar`, and put
+  it in `mods/`: on the server (or the hosting player), and on every player who joins by code.
+- Each jar works on Windows, macOS and Linux, x64 and ARM64: it carries the small network helper for all six.
 
 Players without the mod can still join the server any other way (IP, LAN, a VPN). The mod doesn't change
 gameplay, so the server list doesn't flag a mismatch.
@@ -67,7 +76,8 @@ gameplay, so the server list doesn't flag a mismatch.
 
 ## Host a singleplayer world
 
-1. Open your world, press Esc, and click **Open to P2P** (next to Open to LAN).
+1. Open your world, press Esc, and click **Open to P2P** (next to Open to LAN on 26.1.2, next to World Options on
+   26.3 and later).
 2. The code appears in chat as a click-to-copy link; the button now reads **Copy P2P code**.
 3. Send it to your friends privately. It works on Windows, macOS and Linux.
 
@@ -80,6 +90,48 @@ it, and `/p2pjoin stop` or closing the world ends it. Guests don't get commands;
 
 Multiplayer → **Add Server** (or Direct Connection) → paste the whole code, dot included, as the **Server
 Address** → Join. The server list shows the MOTD and ping through the same tunnel. The second join is faster.
+
+## How it compares
+
+There are plenty of good ways to play together. Here's where P2P Join fits, going by each project's own docs
+(December 2026).
+
+| | What friends install | Accounts | Where the game traffic goes | What you can host | Source |
+|---|---|---|---|---|---|
+| **P2P Join** | This mod | None | Straight between host and player when hole punching works, otherwise through n0's relay (encrypted end to end) | Dedicated servers and singleplayer worlds (NeoForge and Fabric, 26.1.2 to 26.4) | GPL-3.0 |
+| [e4mc](https://modrinth.com/mod/e4mc) | Nothing (vanilla clients work) | None mentioned | Through e4mc's tunnel ("a reverse tunneling reverse proxy") | A world opened to LAN | MIT, relay code too |
+| [World Host](https://github.com/Gaming32/world-host) | The mod, for its friends system; others can use a proxy address | None mentioned | Direct if your router allows UPnP, otherwise its proxy | Singleplayer worlds | MIT |
+| [Essential](https://essential.gg/wiki/start-hosting) | Essential (you join through its menus) | Minecraft account; invites through Essential | Peer to peer using ICE and TURN | Singleplayer worlds, up to 8 players at once | Source available, not open source |
+| [playit.gg](https://playit.gg) | Nothing | playit account for the host | Through playit's network | Any server (worlds with a companion mod) | Agent BSD-2-Clause |
+| [ngrok](https://ngrok.com/docs/tcp/) | Nothing | ngrok account; TCP on the free plan needs card verification | Through ngrok's servers | Any server | |
+| Port forwarding | Nothing | None | Direct | Any server | |
+| [Tailscale](https://tailscale.com/kb/1151/what-is-tailscale) | Tailscale, signed in | Tailscale account for everyone | Direct when possible, otherwise its DERP relays (encrypted) | Anything on the shared machine | |
+
+**What P2P Join does well**
+- **No accounts and no extra app.** Players add one mod, paste a code, and join. Nothing to sign up for, on
+  either side.
+- **Direct when it can be.** When hole punching works, the connection goes straight between the two computers,
+  so the ping is the ping of the direct path. In our test, a player on another ISP got 48 ms through P2P Join, the same as over a
+  direct VPN link between the same two computers; adding a relay hop on the way costs more. Details in
+  [docs/how-it-works.md](docs/how-it-works.md#numbers).
+- **Still works when it can't punch through**, over a relay that can't read the traffic.
+- **Servers and singleplayer.** A dedicated server keeps one code across restarts and checks the whitelist; a
+  singleplayer world gets a fresh code each time you open it.
+- **No ports to open** on your router, and no router access needed.
+- **Open source**, GPL-3.0, helper included.
+
+**Where others are better**
+- **Vanilla friends.** e4mc, playit.gg, ngrok and port forwarding need nothing on the joining side, and World
+  Host has a proxy address for players without the mod. With P2P Join, every player needs the mod.
+- **Versions and loaders.** e4mc, Essential and World Host cover many older Minecraft versions, and Forge or
+  Quilt. P2P Join starts at 26.1.2, on NeoForge and Fabric.
+- **Relay service.** playit.gg, ngrok and Tailscale run their relay networks as their product. P2P Join's
+  fallback is n0's free public relays, meant for development and testing, with no uptime promise (see
+  [Known limits](#known-limits)).
+- **More than Minecraft.** Tailscale connects whole machines, for any game or service, and keeps working after
+  you close the game.
+- **Friends lists and invites.** Essential and World Host have them built in; P2P Join has a code you send
+  yourself.
 
 ## Commands
 
@@ -96,7 +148,8 @@ the code, because the console is logged.
 
 ## Settings
 
-`config/p2pjoin-common.toml` (NeoForge rewrites it on first load, so edit it after the first start):
+`config/p2pjoin-common.toml` on NeoForge (it rewrites the file on first load, so edit it after the first start),
+`config/p2pjoin-common.properties` on Fabric. Same keys on both:
 
 | Setting | Default | |
 |---|---|---|
@@ -141,7 +194,8 @@ a large pack yet. Everyone still needs the same pack.
 **Why a separate helper program?** If the networking code ever crashed, it would take only the helper down, not
 your server. See [docs/how-it-works.md](docs/how-it-works.md).
 
-**Fabric? Other versions?** Not yet: NeoForge 26.1.2 only for now.
+**Which versions and loaders?** Minecraft 26.1.2 and 26.3 on NeoForge and Fabric, and 26.4 on Fabric (no stable
+NeoForge 26.4 yet).
 
 **My antivirus flagged the helper.** It's unsigned. Please open an issue with the antivirus name, so we can look
 into signing.
@@ -163,8 +217,9 @@ into signing.
   the shared limits. They can't reach Minecraft, and players already in aren't affected.
 - **IP bans don't apply** to players who join by code (see above).
 - **The code is stored where Minecraft keeps addresses:** a player's `servers.dat`.
-- **Singleplayer:** a world stays published on 127.0.0.1 after `/p2pjoin stop` (Minecraft can't unpublish; only
-  programs on your own computer can reach it). If you Open to LAN first, LAN players can join too.
+- **Singleplayer:** a world stays published on 127.0.0.1 after `/p2pjoin stop`; only programs on your own
+  computer can reach it. (On 26.3 and later, turning multiplayer off in World Options unpublishes the world and
+  closes the tunnel too.) If you open the world to LAN first, LAN players can join too.
 - **Old helper versions** stay in the cache folder (about 9 MB each) until you delete them.
 - **The jar is about 24 MB**, because it carries helpers for six platforms.
 

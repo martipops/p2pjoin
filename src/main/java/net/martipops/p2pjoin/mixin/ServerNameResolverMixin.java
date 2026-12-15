@@ -29,7 +29,11 @@ public class ServerNameResolverMixin {
     @Inject(method = "resolveAddress", at = @At("HEAD"), cancellable = true)
     private void p2pjoin$resolveCode(ServerAddress address, CallbackInfoReturnable<Optional<ResolvedServerAddress>> cir) {
         CodeResolver.Result r = CodeResolver.resolve(address.getHost(),
+                //? if >=26.4 {
+                /*name -> this.addressCheck.isAllowed(address.withHostAndPort(name, address.getPort())),
+                *///?} else {
                 name -> this.addressCheck.isAllowed(new ServerAddress(name, address.getPort())),
+                //?}
                 JoinTunnels::addressFor,
                 local -> this.addressCheck.isAllowed(ResolvedServerAddress.from(local)));
         switch (r) {

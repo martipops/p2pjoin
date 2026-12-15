@@ -24,5 +24,5 @@
     <line x1="178" y1="180" x2="292" y2="180" stroke="#ffd166" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 22"/>
   </g>
   <text x="470" y="200" font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-weight="bold" font-size="118" fill="#e9f2ff">p2p<tspan fill="#5ad1ff">join</tspan></text>
-  <text x="476" y="258" font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-size="24" fill="#9fb3cf">NeoForge · Minecraft 26.1.2 · <tspan fill="#ffd166">alpha</tspan></text>
+  <text x="476" y="258" font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-size="24" fill="#9fb3cf">NeoForge · Fabric · Minecraft 26.1.2 – 26.4 · <tspan fill="#ffd166">alpha</tspan></text>
 </svg>
